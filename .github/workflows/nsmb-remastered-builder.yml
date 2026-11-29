@@ -59,6 +59,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE/release" | Out-Null
           go build -trimpath -ldflags="-s -w -H=windowsgui -X main.appVersion=0.4.0-alpha" -o "$env:GITHUB_WORKSPACE/release/NSMB-DS-Remastered.exe" .
       - name: Install bundled MSYS2 UCRT64 build toolchain
+        id: msys2-toolchain
         uses: msys2/setup-msys2@v2
         with:
           location: C:\msys64
@@ -75,6 +76,8 @@ jobs:
           python-version: "3.12"
       - name: Install ndspy and assemble portable Support package
         shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2-toolchain.outputs.msys2-location }}
         run: |
           $ErrorActionPreference = "Stop"
           python -m pip install --disable-pip-version-check ndspy
@@ -91,9 +94,14 @@ jobs:
           )
           & robocopy.exe $env:GITHUB_WORKSPACE $source /E /R:2 /W:1 /XD $exclude /XF "*.nds" /NFL /NDL /NJH /NJS /NC /NS
           if ($LASTEXITCODE -ge 8) { throw "Source support copy failed with robocopy exit code $LASTEXITCODE" }
+          if (-not $env:MSYS2_LOCATION) { throw "MSYS2 setup did not report its installation path." }
+          $msysSource = Join-Path $env:MSYS2_LOCATION "ucrt64"
+          if (-not (Test-Path (Join-Path (Join-Path $msysSource "bin") "g++.exe"))) {
+            throw "MSYS2 UCRT64 compiler not found at $msysSource"
+          }
           $msysDestination = Join-Path $support "msys64"
           New-Item -ItemType Directory -Force -Path $msysDestination | Out-Null
-          & robocopy.exe "C:\msys64\ucrt64" (Join-Path $msysDestination "ucrt64") /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NC /NS
+          & robocopy.exe $msysSource (Join-Path $msysDestination "ucrt64") /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NC /NS
           if ($LASTEXITCODE -ge 8) { throw "MSYS2 UCRT64 copy failed with robocopy exit code $LASTEXITCODE" }
           $pythonPrefix = (python -c "import sys; print(sys.prefix)").Trim()
           $pythonDestination = Join-Path $support "python"
