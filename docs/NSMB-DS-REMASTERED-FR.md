@@ -39,10 +39,10 @@ git clone --recurse-submodules --branch remastered https://github.com/emulix155-
 cd newM-DS-recomp
 ```
 
-Installer MSYS2 MinGW64, puis dans son terminal :
+Installer MSYS2 et ouvrir le terminal **UCRT64** (MINGW64 est déprécié), puis dans ce terminal :
 
 ```bash
-pacman -S --needed mingw-w64-x86_64-toolchain mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL3
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-sdl3
 ```
 
 Installer Python 3.11 ou plus récent. Le script installe `ndspy` dans cet environnement s'il manque.
