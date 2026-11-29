@@ -19,16 +19,25 @@ function Need([string]$Name) {
     if (-not $c) { throw "Required command '$Name' is missing from PATH." }
     return $c.Source
 }
-function MsysRoot {
+function MsysToolchain {
     $candidates = @()
     if ($env:MSYS2_ROOT) { $candidates += $env:MSYS2_ROOT }
     $candidates += @("C:\msys64", "C:\tools\msys64", "$env:USERPROFILE\msys64")
     foreach ($candidate in $candidates) {
-        if ($candidate -and (Test-Path (Join-Path $candidate "mingw64\bin\g++.exe"))) {
-            return (Resolve-Path $candidate).Path
+        if (-not $candidate) { continue }
+        $rootPath = (Resolve-Path $candidate -ErrorAction SilentlyContinue)
+        if (-not $rootPath) { continue }
+        $rootPath = $rootPath.Path
+        $ucrtBin = Join-Path $rootPath "ucrt64\bin"
+        if (Test-Path (Join-Path $ucrtBin "g++.exe")) {
+            return @{ Root = $rootPath; Bin = $ucrtBin; Prefix = (Join-Path $rootPath "ucrt64"); Environment = "UCRT64" }
+        }
+        $mingwBin = Join-Path $rootPath "mingw64\bin"
+        if (Test-Path (Join-Path $mingwBin "g++.exe")) {
+            return @{ Root = $rootPath; Bin = $mingwBin; Prefix = (Join-Path $rootPath "mingw64"); Environment = "MINGW64" }
         }
     }
-    throw "MSYS2 MinGW64 not found. Install MSYS2 and: pacman -S --needed mingw-w64-x86_64-toolchain mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL3"
+    throw "MSYS2 UCRT64 (recommended) or MINGW64 was not found. Install MSYS2 UCRT64 and run: pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-sdl3"
 }
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -54,10 +63,11 @@ if ($code -ne "A2DE" -or $revision -ne 0) { throw "ROM header mismatch: expected
 Write-Host "Verified $code revision $revision ($sha1)" -ForegroundColor Green
 
 Step "Resolve Windows build toolchain"
-$msys = MsysRoot
-$bin = Join-Path $msys "mingw64\bin"
+$msys = MsysToolchain
+$bin = $msys.Bin
 $env:PATH = "$bin;$env:PATH"
-$env:CMAKE_PREFIX_PATH = Join-Path $msys "mingw64"
+$env:CMAKE_PREFIX_PATH = $msys.Prefix
+Write-Host "Using MSYS2 $($msys.Environment): $bin" -ForegroundColor DarkGray
 $cmake = Need "cmake.exe"
 $null = Need "ninja.exe"
 $null = Need "gcc.exe"
@@ -84,8 +94,8 @@ $required = @(
 foreach ($relative in $required) {
     if (-not (Test-Path (Join-Path $root $relative))) { throw "Incomplete source checkout; missing $relative. Clone with --recurse-submodules." }
 }
-if (-not (Test-Path (Join-Path $msys "mingw64\lib\cmake\SDL3\SDL3Config.cmake"))) {
-    throw "SDL3 development package not found. Install mingw-w64-x86_64-SDL3 in MSYS2."
+if (-not (Test-Path (Join-Path $env:CMAKE_PREFIX_PATH "lib\cmake\SDL3\SDL3Config.cmake"))) {
+    throw "SDL3 development package not found in $($msys.Environment). For UCRT64 run: pacman -S --needed mingw-w64-ucrt-x86_64-sdl3"
 }
 $buildRootPath = if ([IO.Path]::IsPathRooted($BuildRoot)) { $BuildRoot } else { Join-Path $root $BuildRoot }
 $outputPath = if ([IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory } else { Join-Path $root $OutputDirectory }
