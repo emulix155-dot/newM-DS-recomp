@@ -282,6 +282,7 @@ func builderEnvironment(base []string, supportDir string) []string {
 	path := strings.Join([]string{pythonRoot, ucrtBin, msysBin, oldPath}, string(os.PathListSeparator))
 	base = setEnvironmentValue(base, "MSYS2_ROOT", msysRoot)
 	base = setEnvironmentValue(base, "PYTHONHOME", pythonRoot)
+	base = setEnvironmentValue(base, "NSMB_PYTHON", filepath.Join(pythonRoot, "python.exe"))
 	base = setEnvironmentValue(base, "PATH", path)
 	return base
 }
