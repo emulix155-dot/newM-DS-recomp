@@ -135,6 +135,9 @@ jobs:
           "@ | Set-Content -LiteralPath (Join-Path $support "SUPPORT-INFO.txt") -Encoding UTF8
           Write-Host "Portable Support package assembled:"
           Get-ChildItem $support -Force | Select-Object Name,Mode
+          # Robocopy uses success exit codes 1-7 for copied/skipped files.
+          # GitHub Actions treats a residual LASTEXITCODE of 1 as a step failure.
+          $global:LASTEXITCODE = 0
       - name: Smoke-test GUI startup
         shell: pwsh
         run: |
