@@ -67,6 +67,13 @@ jobs:
             throw "Run did not forward its arguments to the child process."
           }
           Write-Host "Run argument-forwarding test passed."
+
+          $buildScript = Get-Content -Raw "$PWD/tools/build_windows.ps1"
+          $nsmbPythonPins = ([regex]::Matches($buildScript, '-DNSMB_PYTHON=\$python')).Count
+          if ($nsmbPythonPins -lt 2) {
+            throw "Both generator and launcher CMake configurations must explicitly override the cached NSMB_PYTHON value."
+          }
+          Write-Host "NSMB_PYTHON cache override verified for generator and launcher."
       - name: Build unified Windows x64 executable
         working-directory: tools/nsmb-builder
         run: |
