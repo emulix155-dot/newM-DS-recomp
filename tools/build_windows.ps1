@@ -3,17 +3,58 @@ param(
     [Parameter(Mandatory = $true)][string]$RomPath,
     [string]$BuildRoot = "build-remastered",
     [string]$OutputDirectory = "dist/NSMB-DS-Remastered",
+    [string]$LogPath = "",
     [switch]$NoLaunch
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-function Step([string]$Message) { Write-Host ""; Write-Host "==> $Message" -ForegroundColor Cyan }
+$script:BuildLogPath = $LogPath
+$script:BuildPhasePercent = @{
+    "Verify exact USA A2DE revision 0 ROM" = 3
+    "Resolve Windows build toolchain" = 7
+    "Configure NSMB ARM9/ARM7 recompilation" = 12
+    "Extract ROM and generate static C banks" = 35
+    "Generate the embedded FreeBIOS static code banks" = 43
+    "Configure native Nintendo DS runner" = 52
+    "Build native runner and resolution tests" = 80
+    "Build Windows launcher" = 91
+    "Stage local game folder" = 97
+    "Collect MinGW runtime DLLs" = 99
+}
+function Write-BuildLog([string]$Message) {
+    if (-not $script:BuildLogPath) { return }
+    try {
+        if ($Message.StartsWith("@@NSMB_PROGRESS|")) {
+            $line = $Message
+        } else {
+            $line = ("[{0}] {1}" -f (Get-Date -Format "HH:mm:ss"), $Message)
+        }
+        [IO.File]::AppendAllText($script:BuildLogPath, $line + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+    } catch {
+        # Logging must never prevent the build itself from continuing.
+    }
+}
+function Step([string]$Message) {
+    $percent = 5
+    if ($script:BuildPhasePercent.ContainsKey($Message)) { $percent = $script:BuildPhasePercent[$Message] }
+    Write-BuildLog("@@NSMB_PROGRESS|$percent|$Message")
+    Write-Host ""
+    Write-Host "==> $Message" -ForegroundColor Cyan
+}
 function Run([string]$Exe, [string[]]$CommandArgs) {
     # Do not name this parameter $Args: PowerShell reserves $args as an
     # automatic variable, which can shadow the parameter and drop arguments.
-    Write-Host ("[{0}] {1}" -f (Split-Path -Leaf $Exe), ($CommandArgs -join " ")) -ForegroundColor DarkGray
-    & $Exe @CommandArgs
+    $invocation = ("[{0}] {1}" -f (Split-Path -Leaf $Exe), ($CommandArgs -join " "))
+    Write-BuildLog($invocation)
+    Write-Host $invocation -ForegroundColor DarkGray
+    # Route native stdout and stderr through the PowerShell pipeline so each
+    # complete line can be written to the GUI's build log as it is produced.
+    & $Exe @CommandArgs 2>&1 | ForEach-Object {
+        $outputLine = "$_"
+        Write-BuildLog($outputLine)
+        Write-Host $outputLine
+    }
     if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE): $Exe" }
 }
 function Need([string]$Name) {
@@ -56,6 +97,7 @@ if ($sha256 -ne "9f67fef1b4c73e966767f6153431ada3751dc1b0da2c70f386c14a5e3017f35
 # Avoid reopening the source path here: network/UNC providers can reject File.OpenRead
 # even after PowerShell's file hashing has successfully read the same file.
 Write-Host "Verified USA A2DE revision 0 by exact SHA-1/SHA-256 ($sha1)" -ForegroundColor Green
+Write-BuildLog "Verified USA A2DE revision 0 by exact SHA-1/SHA-256 ($sha1)"
 
 Step "Resolve Windows build toolchain"
 $msys = MsysToolchain
@@ -63,6 +105,7 @@ $bin = $msys.Bin
 $env:PATH = "$bin;$env:PATH"
 $env:CMAKE_PREFIX_PATH = $msys.Prefix
 Write-Host "Using MSYS2 $($msys.Environment): $bin" -ForegroundColor DarkGray
+Write-BuildLog "Using MSYS2 $($msys.Environment): $bin"
 $cmake = Need "cmake.exe"
 $null = Need "ninja.exe"
 $null = Need "gcc.exe"
@@ -82,6 +125,7 @@ if ($env:NSMB_PYTHON -and (Test-Path -LiteralPath $env:NSMB_PYTHON)) {
     $python = $pythonCmd.Source
 }
 Write-Host "Using Python interpreter: $python" -ForegroundColor DarkGray
+Write-BuildLog "Using Python interpreter: $python"
 $pythonProbe = & $python -c "import sys, argparse, re; print('%d.%d.%d' % sys.version_info[:3]); print(sys.executable); print(sys.prefix)"
 if ($LASTEXITCODE -ne 0) {
     throw "The selected Python interpreter cannot import its standard library. Check the bundled Support\\python runtime."
@@ -127,6 +171,7 @@ if ($stagedSize -ne 33554432 -or $stagedSha1 -ne $sha1 -or $stagedSha256 -ne $sh
 }
 $rom = (Resolve-Path -LiteralPath $stagedRomPath).Path
 Write-Host "Staged verified ROM on local disk: $rom" -ForegroundColor Green
+Write-BuildLog "Staged verified ROM on local disk: $rom"
 
 Push-Location $root
 try {
