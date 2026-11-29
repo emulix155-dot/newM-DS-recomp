@@ -42,6 +42,15 @@ function Step([string]$Message) {
     Write-Host ""
     Write-Host "==> $Message" -ForegroundColor Cyan
 }
+function Get-PEImportedDllNames([string[]]$ObjdumpLines) {
+    foreach ($line in $ObjdumpLines) {
+        # GNU objdump indents its "DLL Name:" records.
+        $normalizedLine = ([string]$line).Trim()
+        if ($normalizedLine.StartsWith("DLL Name:", [StringComparison]::OrdinalIgnoreCase)) {
+            $normalizedLine.Substring("DLL Name:".Length).Trim()
+        }
+    }
+}
 function Run([string]$Exe, [string[]]$CommandArgs) {
     # Do not name this parameter $Args: PowerShell reserves $args as an
     # automatic variable, which can shadow the parameter and drop arguments.
@@ -281,13 +290,7 @@ This directory contains your local ROM copy. Do not redistribute it.
         if (-not $scanned.Add($fullCurrent)) { continue }
         $lines = & $objdump -p $current 2>$null
         if ($LASTEXITCODE -ne 0) { throw "objdump failed for $current" }
-        foreach ($line in $lines) {
-            # GNU objdump indents its "DLL Name:" records. Trim whitespace before
-            # matching, otherwise every import is silently skipped and the
-            # packaged game misses transitive DLLs such as libiconv-2.dll.
-            $normalizedLine = ([string]$line).Trim()
-            if (-not $normalizedLine.StartsWith("DLL Name:", [StringComparison]::OrdinalIgnoreCase)) { continue }
-            $dll = $normalizedLine.Substring("DLL Name:".Length).Trim()
+        foreach ($dll in (Get-PEImportedDllNames -ObjdumpLines $lines)) {
             $dllUpper = $dll.ToUpperInvariant()
             if ($dllUpper.StartsWith("API-MS-WIN-") -or
                 $dllUpper.StartsWith("EXT-MS-WIN-") -or
