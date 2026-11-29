@@ -12,6 +12,10 @@ Le ZIP de release contient l’application graphique Windows et tous les éléme
 
 Le package contient les sources et sous-modules, le compilateur MSYS2 UCRT64 (GCC, CMake, Ninja, SDL3) et Python avec ndspy. Il n’est donc pas nécessaire d’installer séparément MSYS2 ou Python. Une fois le ZIP extrait intégralement, la compilation locale ne nécessite pas de connexion Internet.
 
+## Journal et progression de compilation
+
+Pendant un build, la fenêtre affiche les phases, les lignes de CMake/Ninja et une progression par étape. Le journal complet est aussi conservé dans `NSMB-DS-Remastered-build.log` à côté de l'EXE.
+
 ## Contenu du package
 
 - `NSMB-DS-Remastered.exe` : interface graphique Build/Play
