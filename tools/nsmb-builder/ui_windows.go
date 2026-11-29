@@ -327,7 +327,7 @@ func createControls(s *uiState) {
 		appendLog(s, "Existing native game data detected.")
 	}
 	if s.root == "" {
-		if _, err := findGameInDirectory(s.gameDir); err != nil {
+		if gameExe, _ := findGameInDirectory(s.gameDir); gameExe == "" {
 			setStatus(s, "Source checkout not found")
 			appendLog(s, "The source tree was not found beside this executable.")
 			appendLog(s, "Place this EXE in <repository>\\release\\ and keep the full source checkout and submodules.")
