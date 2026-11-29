@@ -400,11 +400,24 @@ int main(int argc, char** argv) {
         "New Super Mario Bros DS Decomp", &settings, &game,
         exe_dir.string().c_str(), default_rom.string().c_str(),
         selected_rom, sizeof(selected_rom));
-    if (result == 1) return 0;
+    std::fprintf(stderr, "[launcher] recomp-ui returned result=%d, selected_rom=%s\n",
+                 result, selected_rom);
+    if (result == 1) {
+        std::fprintf(stderr, "[launcher] user closed the launcher\n");
+        return 0;
+    }
     if (result == 2) {
-        std::fprintf(stderr, "recomp-ui unavailable\n");
+        std::fprintf(stderr, "[launcher] recomp-ui unavailable: SDL3/OpenGL initialization failed\n");
+        const std::wstring message =
+            L"The launcher could not initialize its SDL3/OpenGL window.\n\n"
+            L"Open this diagnostic file for the exact SDL error:\n" +
+            runtime_log.wstring();
+        MessageBoxW(nullptr, message.c_str(),
+                    L"New Super Mario Bros DS Decomp",
+                    MB_OK | MB_ICONERROR);
         return 2;
     }
+    std::fprintf(stderr, "[launcher] launching native runner\n");
     return launch_runner(exe_dir, selected_rom, settings.display_layout,
                          mod_state.adaptive_widescreen,
                          settings.supersampling, settings.antialiasing,
