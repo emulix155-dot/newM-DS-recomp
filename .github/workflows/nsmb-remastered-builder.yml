@@ -99,16 +99,18 @@ jobs:
           $pythonDestination = Join-Path $support "python"
           & robocopy.exe $pythonPrefix $pythonDestination /E /R:2 /W:1 /XD "__pycache__" /NFL /NDL /NJH /NJS /NC /NS
           if ($LASTEXITCODE -ge 8) { throw "Portable Python copy failed with robocopy exit code $LASTEXITCODE" }
+          $ucrtBin = Join-Path (Join-Path $msysDestination "ucrt64") "bin"
           $required = @(
             (Join-Path $source "CMakeLists.txt"),
-            (Join-Path $source "tools\build_windows.ps1"),
-            (Join-Path $source "ndsrecomp\external\arm-recomp-core\cmake\ArmRecompCore.cmake"),
-            (Join-Path $source "ndsrecomp\runner\vendor\melonds\GPU3D.cpp"),
-            (Join-Path $source "ndsrecomp\vendor\freebios\freebios_images.cpp"),
-            (Join-Path $source "third_party\recomp-ui\recomp_ui.cmake"),
-            (Join-Path $msysDestination "ucrt64\bin\g++.exe"),
-            (Join-Path $msysDestination "ucrt64\bin\cmake.exe"),
-            (Join-Path $msysDestination "ucrt64\bin\ninja.exe"),
+            (Join-Path $source "tools/build_windows.ps1"),
+            (Join-Path $source "ndsrecomp/external/arm-recomp-core/cmake/ArmRecompCore.cmake"),
+            (Join-Path $source "ndsrecomp/runner/vendor/melonds/GPU3D.cpp"),
+            (Join-Path $source "ndsrecomp/vendor/freebios/freebios_images.cpp"),
+            (Join-Path $source "third_party/recomp-ui/recomp_ui.cmake"),
+            (Join-Path $ucrtBin "g++.exe"),
+            (Join-Path $ucrtBin "cmake.exe"),
+            (Join-Path $ucrtBin "ninja.exe"),
+            (Join-Path $ucrtBin "SDL3.dll"),
             (Join-Path $pythonDestination "python.exe")
           )
           foreach ($path in $required) {
