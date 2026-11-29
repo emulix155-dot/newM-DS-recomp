@@ -258,16 +258,62 @@ This directory contains your local ROM copy. Do not redistribute it.
 "@ | Set-Content -LiteralPath (Join-Path $outputPath "BUILD-INFO.txt") -Encoding UTF8
     Step "Collect MinGW runtime DLLs"
     $objdump = Need "objdump.exe"
-    foreach ($exe in @($launcherExe, $runnerExe)) {
-        $lines = & $objdump -p $exe 2>$null
-        if ($LASTEXITCODE -ne 0) { throw "objdump failed for $exe" }
+    # Copy the full transitive MinGW/UCRT runtime closure, not only DLLs
+    # imported directly by the two EXEs (SDL3 itself has runtime dependencies).
+    $pending = [Collections.Generic.List[string]]::new()
+    $pending.Add($launcherExe)
+    $pending.Add($runnerExe)
+    $scanned = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $systemDllPattern = '^(api-ms-win-|ext-ms-win-|KERNEL32|USER32|ADVAPI32|SHELL32|GDI32|OLE32|OLEAUT32|COMDLG32|COMCTL32|WS2_32|IPHLPAPI|CRYPT32|BCRYPT|NTDLL|RPCRT4|SHLWAPI|SETUPAPI|WINMM|IMM32|VERSION|DWMAPI|POWRPROF)\.DLL
+} finally {
+    Pop-Location
+    if ($stagedRomPath -and (Test-Path -LiteralPath $stagedRomPath)) {
+        Remove-Item -LiteralPath $stagedRomPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Write-BuildLog("@@NSMB_PROGRESS|100|Build complete")
+Write-BuildLog("BUILD COMPLETE: $outputPath")
+Write-Host ""; Write-Host "BUILD COMPLETE: $outputPath" -ForegroundColor Green
+Write-Host "The output folder includes your ROM copy; do not redistribute it."
+if (-not $NoLaunch) { Start-Process -FilePath (Join-Path $outputPath "New Super Mario Bros DS Decomp.exe") -WorkingDirectory $outputPath }
+
+    while ($pending.Count -gt 0) {
+        $current = $pending[0]
+        $pending.RemoveAt(0)
+        if (-not (Test-Path -LiteralPath $current)) { continue }
+        $fullCurrent = [IO.Path]::GetFullPath($current)
+        if (-not $scanned.Add($fullCurrent)) { continue }
+        $lines = & $objdump -p $current 2>$null
+        if ($LASTEXITCODE -ne 0) { throw "objdump failed for $current" }
         foreach ($line in $lines) {
-            if ($line -match 'DLL Name:\s*(.+)$') {
+            if ($line -match 'DLL Name:\s*(.+)
+} finally {
+    Pop-Location
+    if ($stagedRomPath -and (Test-Path -LiteralPath $stagedRomPath)) {
+        Remove-Item -LiteralPath $stagedRomPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Write-BuildLog("@@NSMB_PROGRESS|100|Build complete")
+Write-BuildLog("BUILD COMPLETE: $outputPath")
+Write-Host ""; Write-Host "BUILD COMPLETE: $outputPath" -ForegroundColor Green
+Write-Host "The output folder includes your ROM copy; do not redistribute it."
+if (-not $NoLaunch) { Start-Process -FilePath (Join-Path $outputPath "New Super Mario Bros DS Decomp.exe") -WorkingDirectory $outputPath }
+) {
                 $dll = $Matches[1].Trim()
-                if ($dll -match '^(api-ms-win-|ext-ms-win-|KERNEL32|USER32|ADVAPI32|SHELL32|GDI32|OLE32|OLEAUT32|COMDLG32|COMCTL32|WS2_32|IPHLPAPI|CRYPT32|BCRYPT|NTDLL|RPCRT4|SHLWAPI|SETUPAPI|WINMM|IMM32|VERSION|DWMAPI|POWRPROF)\.DLL$') { continue }
+                if ($dll -match $systemDllPattern) { continue }
                 $source = Join-Path $bin $dll
+                if (-not (Test-Path -LiteralPath $source)) {
+                    # Windows-provided imports are already resolved by the OS.
+                    continue
+                }
                 $dest = Join-Path $outputPath $dll
-                if ((Test-Path $source) -and -not (Test-Path $dest)) { Copy-Item -LiteralPath $source -Destination $dest }
+                if (-not (Test-Path -LiteralPath $dest)) {
+                    Copy-Item -LiteralPath $source -Destination $dest
+                    Write-BuildLog "Bundled runtime DLL: $dll"
+                }
+                $pending.Add($dest)
             }
         }
     }
