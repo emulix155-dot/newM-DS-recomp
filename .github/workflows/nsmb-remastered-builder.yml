@@ -64,6 +64,7 @@ jobs:
           $exe = Join-Path $env:GITHUB_WORKSPACE "release/NSMB-DS-Remastered.exe"
           $stdout = Join-Path $env:RUNNER_TEMP "nsmb-gui-stdout.txt"
           $stderr = Join-Path $env:RUNNER_TEMP "nsmb-gui-stderr.txt"
+          $startupLog = Join-Path $env:GITHUB_WORKSPACE "release/NSMB-DS-Remastered-startup.log"
           $process = Start-Process -FilePath $exe -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           try {
             Start-Sleep -Seconds 3
@@ -71,11 +72,13 @@ jobs:
             if ($process.HasExited) {
               if (Test-Path $stdout) { Get-Content $stdout }
               if (Test-Path $stderr) { Get-Content $stderr }
+              if (Test-Path $startupLog) { Get-Content $startupLog }
               throw "GUI executable exited during startup with code $($process.ExitCode)."
             }
             if ($process.MainWindowHandle -eq 0) {
               if (Test-Path $stdout) { Get-Content $stdout }
               if (Test-Path $stderr) { Get-Content $stderr }
+              if (Test-Path $startupLog) { Get-Content $startupLog }
               throw "GUI executable is still running but did not expose a top-level window."
             }
             Write-Host "GUI startup OK. PID=$($process.Id); HWND=$($process.MainWindowHandle)"
@@ -86,6 +89,7 @@ jobs:
             }
             if (Test-Path $stdout) { Get-Content $stdout }
             if (Test-Path $stderr) { Get-Content $stderr }
+            if (Test-Path $startupLog) { Get-Content $startupLog }
           }
       - name: Upload unified executable
         uses: actions/upload-artifact@v4
