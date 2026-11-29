@@ -53,7 +53,7 @@ function Run([string]$Exe, [string[]]$CommandArgs) {
     & $Exe @CommandArgs 2>&1 | ForEach-Object {
         $outputLine = "$_"
         Write-BuildLog($outputLine)
-        Write-Host $outputLine
+        Write-Output $outputLine
     }
     if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE): $Exe" }
 }
