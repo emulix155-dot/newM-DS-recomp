@@ -58,6 +58,70 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE/release" | Out-Null
           go build -trimpath -ldflags="-s -w -H=windowsgui -X main.appVersion=0.4.0-alpha" -o "$env:GITHUB_WORKSPACE/release/NSMB-DS-Remastered.exe" .
+      - name: Install bundled MSYS2 UCRT64 build toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          location: C:\\msys64
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-sdl3
+      - name: Prepare bundled Python and ndspy
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ndspy and assemble portable Support package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install --disable-pip-version-check ndspy
+          python -c "import ndspy; print('ndspy import OK')"
+          $release = Join-Path $env:GITHUB_WORKSPACE "release"
+          $support = Join-Path $release "Support"
+          $source = Join-Path $support "source"
+          New-Item -ItemType Directory -Force -Path $source | Out-Null
+          $exclude = @(
+            (Join-Path $env:GITHUB_WORKSPACE ".git"),
+            (Join-Path $env:GITHUB_WORKSPACE "release"),
+            (Join-Path $env:GITHUB_WORKSPACE "build"),
+            (Join-Path $env:GITHUB_WORKSPACE "build-remastered")
+          )
+          & robocopy.exe $env:GITHUB_WORKSPACE $source /E /R:2 /W:1 /XD $exclude /XF "*.nds" /NFL /NDL /NJH /NJS /NC /NS
+          if ($LASTEXITCODE -ge 8) { throw "Source support copy failed with robocopy exit code $LASTEXITCODE" }
+          $msysDestination = Join-Path $support "msys64"
+          New-Item -ItemType Directory -Force -Path $msysDestination | Out-Null
+          & robocopy.exe "C:\\msys64\\ucrt64" (Join-Path $msysDestination "ucrt64") /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NC /NS
+          if ($LASTEXITCODE -ge 8) { throw "MSYS2 UCRT64 copy failed with robocopy exit code $LASTEXITCODE" }
+          $pythonPrefix = (python -c "import sys; print(sys.prefix)").Trim()
+          $pythonDestination = Join-Path $support "python"
+          & robocopy.exe $pythonPrefix $pythonDestination /E /R:2 /W:1 /XD "__pycache__" /NFL /NDL /NJH /NJS /NC /NS
+          if ($LASTEXITCODE -ge 8) { throw "Portable Python copy failed with robocopy exit code $LASTEXITCODE" }
+          $required = @(
+            (Join-Path $source "CMakeLists.txt"),
+            (Join-Path $source "tools\\build_windows.ps1"),
+            (Join-Path $source "ndsrecomp\\external\\arm-recomp-core\\cmake\\ArmRecompCore.cmake"),
+            (Join-Path $msysDestination "ucrt64\\bin\\g++.exe"),
+            (Join-Path $msysDestination "ucrt64\\bin\\cmake.exe"),
+            (Join-Path $msysDestination "ucrt64\\bin\\ninja.exe"),
+            (Join-Path $pythonDestination "python.exe")
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path $path)) { throw "Required bundled support file missing: $path" }
+          }
+          @"
+          NSMB DS Remastered portable build support
+
+          This folder contains the source tree (including initialized submodules),
+          MSYS2 UCRT64 compiler and SDL3/CMake/Ninja toolchain, and Python with ndspy.
+          Keep this folder beside NSMB-DS-Remastered.exe. The builder uses these
+          bundled tools without requiring a separate MSYS2 or Python installation.
+          The user's ROM is selected in the application and is never included here.
+          "@ | Set-Content -LiteralPath (Join-Path $support "SUPPORT-INFO.txt") -Encoding UTF8
+          Write-Host "Portable Support package assembled:"
+          Get-ChildItem $support -Force | Select-Object Name,Mode
       - name: Smoke-test GUI startup
         shell: pwsh
         run: |
@@ -101,8 +165,8 @@ jobs:
       - name: Upload unified executable
         uses: actions/upload-artifact@v4
         with:
-          name: NSMB-DS-Remastered-windows-x64
-          path: release/NSMB-DS-Remastered.exe
+          name: NSMB-DS-Remastered-Complete-windows-x64
+          path: release/**
           if-no-files-found: error
 
   windows-runner-compile:
