@@ -98,6 +98,27 @@ jobs:
             throw "Both generator and launcher CMake configurations must explicitly override the cached NSMB_PYTHON value."
           }
           Write-Host "NSMB_PYTHON cache override verified for generator and launcher."
+
+          # GNU objdump indents DLL import rows. Verify the real parser accepts
+          # both indented and unindented rows, including the previously missed
+          # libiconv-2.dll runtime dependency.
+          $dllParser = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Get-PEImportedDllNames"
+          }, $true)
+          if (-not $dllParser) { throw "Get-PEImportedDllNames function was not found." }
+          . ([scriptblock]::Create($dllParser.Extent.Text))
+          $imports = @(Get-PEImportedDllNames @(
+            "  DLL Name: libiconv-2.dll",
+            "    DLL Name: libintl-8.dll",
+            "DLL Name: SDL3.dll",
+            "  not an import row"
+          ))
+          $expectedImports = @("libiconv-2.dll", "libintl-8.dll", "SDL3.dll")
+          if (($imports -join "|") -ne ($expectedImports -join "|")) {
+            throw "Indented objdump DLL imports were not parsed correctly: $($imports -join ', ')"
+          }
+          Write-Host "Indented objdump DLL import parser test passed."
       - name: Build unified Windows x64 executable
         working-directory: tools/nsmb-builder
         run: |
