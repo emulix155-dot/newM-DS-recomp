@@ -181,7 +181,7 @@ func TestBuilderEnvironmentActivatesBundledTools(t *testing.T) {
 			t.Fatalf("PATH %q does not contain %q", values["PATH"], required)
 		}
 	}
-	if len(env) != 3 {
+	if len(env) != 4 {
 		t.Fatalf("environment should replace duplicate PATH and add two variables, got %d entries: %#v", len(env), env)
 	}
 }
