@@ -239,7 +239,7 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
     security.bInheritHandle = TRUE;
     HANDLE log_handle = CreateFileW(
         runtime_log.wstring().c_str(), FILE_APPEND_DATA,
-        FILE_SHARE_READ | FILE_SHARE_WRITE, &security, CREATE_ALWAYS,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, &security, OPEN_ALWAYS,
         FILE_ATTRIBUTE_NORMAL, nullptr);
     if (log_handle == INVALID_HANDLE_VALUE) {
         MessageBoxW(nullptr,
@@ -358,6 +358,20 @@ int main(int argc, char** argv) {
     wchar_t exe_path_buf[MAX_PATH]{};
     GetModuleFileNameW(nullptr, exe_path_buf, MAX_PATH);
     const fs::path exe_dir = fs::path(exe_path_buf).parent_path();
+    // Keep launcher and runner diagnostics together. SDL/OpenGL initialization
+    // happens inside recomp-ui before a runner process exists; without this log
+    // its stderr was invisible in the WIN32 GUI executable.
+    const fs::path runtime_log = exe_dir / "NSMB-DS-Remastered-runtime.log";
+    if (!std::freopen(runtime_log.string().c_str(), "w", stderr)) {
+        MessageBoxW(nullptr,
+            L"Could not create NSMB-DS-Remastered-runtime.log. Check that the game folder is writable.",
+            L"New Super Mario Bros DS Decomp", MB_OK | MB_ICONERROR);
+    } else {
+        std::setvbuf(stderr, nullptr, _IONBF, 0);
+        std::fprintf(stderr, "NSMB DS Remastered launcher startup\\n");
+        std::fprintf(stderr, "Executable directory: %s\\n", exe_dir.string().c_str());
+    }
+
     ModState mod_state{};
     mod_state.state_path = exe_dir / "nsmb_mods.ini";
     load_mod_state(mod_state);
@@ -381,6 +395,7 @@ int main(int argc, char** argv) {
 
     const fs::path default_rom = exe_dir / "New Super Mario Bros. (USA).nds";
     char selected_rom[1024]{};
+    std::fprintf(stderr, "[launcher] opening recomp-ui window\\n");
     const int result = recomp_launcher_run_window(
         "New Super Mario Bros DS Decomp", &settings, &game,
         exe_dir.string().c_str(), default_rom.string().c_str(),
