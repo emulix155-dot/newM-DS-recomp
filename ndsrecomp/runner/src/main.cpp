@@ -1826,18 +1826,18 @@ int main(int argc, char** argv) {
     auto boot = [&]() {
         ++boot_invocation;
         std::fprintf(stderr,
-            "[boot] invocation=%u; ROM path=%s; buffered bytes=%zu\\n",
+            "[boot] invocation=%u; ROM path=%s; buffered bytes=%zu\n",
             boot_invocation, rom_path.c_str(), rom.size());
         // The frontend can request a second full reset after initial direct
         // boot. Recover the immutable ROM image if a subsystem released the
         // original read buffer, using the already-verified launch path.
         if (rom.empty() && !rom_path.empty()) {
             std::fprintf(stderr,
-                "[boot] ROM buffer empty on reset; reloading %s\\n",
+                "[boot] ROM buffer empty on reset; reloading %s\n",
                 rom_path.c_str());
             rom = read_file(rom_path);
             std::fprintf(stderr,
-                "[boot] ROM reload result: %zu bytes\\n", rom.size());
+                "[boot] ROM reload result: %zu bytes\n", rom.size());
         }
         // A debug reset may arrive after a threaded frame was started. Join
         // the worker before GPU3D::Reset clears its render buffers, then
