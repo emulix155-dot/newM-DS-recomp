@@ -197,6 +197,7 @@ void launcher_model_init(LauncherModel* m,
         m->has_window_size      = game->has_window_size != 0;
         m->has_renderer         = game->has_renderer != 0;
         m->has_supersampling    = game->has_supersampling != 0;
+        m->has_internal_resolution = game->has_internal_resolution != 0;
         m->has_antialiasing     = game->has_antialiasing != 0;
         m->has_texture_filter   = game->has_texture_filter != 0;
         m->has_fmv_filter       = game->has_fmv_filter != 0;
@@ -503,6 +504,11 @@ void launcher_model_init(LauncherModel* m,
         if (!ok) m->s.window_width = kWindowWidths[0];
     }
     if (m->has_supersampling) m->s.supersampling = clampi(m->s.supersampling ? m->s.supersampling : 1, 1, 4);
+    if (m->has_internal_resolution) {
+        const int scale = m->s.internal_resolution;
+        if (scale != 1 && scale != 2 && scale != 4 && scale != 8)
+            m->s.internal_resolution = 8;
+    }
     if (m->has_screen_kind) {
         // Clamp against the active profile's screen-model vocabulary (GBA has
         // 5 LCD models; the legacy PSX-era set has 4) — see screen_kind_vocab.
@@ -1197,6 +1203,26 @@ const char* launcher_model_supersampling_label(const LauncherModel* m) {
     else
         snprintf(buf, sizeof(buf), "%dx", v);
     return buf;
+}
+
+void launcher_model_cycle_internal_resolution(LauncherModel* m) {
+    const int v = m->s.internal_resolution;
+    switch (v) {
+        case 1: m->s.internal_resolution = 2; break;
+        case 2: m->s.internal_resolution = 4; break;
+        case 4: m->s.internal_resolution = 8; break;
+        default: m->s.internal_resolution = 1; break;
+    }
+}
+
+const char* launcher_model_internal_resolution_label(const LauncherModel* m) {
+    static const char* const labels[] = { "1x", "2x", "4x", "8x" };
+    switch (m->s.internal_resolution) {
+        case 1: return labels[0];
+        case 2: return labels[1];
+        case 4: return labels[2];
+        default: return labels[3];
+    }
 }
 
 // Antialiasing is an MSAA sample COUNT, not a bool: Off / 2x / 4x / 8x. Cycle
