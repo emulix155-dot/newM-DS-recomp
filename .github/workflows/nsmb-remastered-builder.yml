@@ -57,7 +57,7 @@ jobs:
         working-directory: tools/nsmb-builder
         run: |
           New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE/release" | Out-Null
-          go build -trimpath -ldflags="-s -w -X main.appVersion=0.3.0-alpha" -o "$env:GITHUB_WORKSPACE/release/NSMB-DS-Remastered.exe" .
+          go build -trimpath -ldflags="-s -w -H=windowsgui -X main.appVersion=0.4.0-alpha" -o "$env:GITHUB_WORKSPACE/release/NSMB-DS-Remastered.exe" .
       - name: Upload unified executable
         uses: actions/upload-artifact@v4
         with:
