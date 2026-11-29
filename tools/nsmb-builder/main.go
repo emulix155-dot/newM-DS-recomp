@@ -14,8 +14,9 @@ import (
 	"strings"
 )
 
+var appVersion = "0.2.0-alpha"
+
 const (
-	appVersion       = "0.2.0-alpha"
 	expectedROMSize  = int64(33_554_432)
 	expectedGameCode = "A2DE"
 	expectedRevision = byte(0)
