@@ -61,7 +61,7 @@ jobs:
       - name: Install bundled MSYS2 UCRT64 build toolchain
         uses: msys2/setup-msys2@v2
         with:
-          location: C:\\msys64
+          location: C:\msys64
           msystem: UCRT64
           update: true
           install: >-
@@ -93,7 +93,7 @@ jobs:
           if ($LASTEXITCODE -ge 8) { throw "Source support copy failed with robocopy exit code $LASTEXITCODE" }
           $msysDestination = Join-Path $support "msys64"
           New-Item -ItemType Directory -Force -Path $msysDestination | Out-Null
-          & robocopy.exe "C:\\msys64\\ucrt64" (Join-Path $msysDestination "ucrt64") /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NC /NS
+          & robocopy.exe "C:\msys64\ucrt64" (Join-Path $msysDestination "ucrt64") /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NC /NS
           if ($LASTEXITCODE -ge 8) { throw "MSYS2 UCRT64 copy failed with robocopy exit code $LASTEXITCODE" }
           $pythonPrefix = (python -c "import sys; print(sys.prefix)").Trim()
           $pythonDestination = Join-Path $support "python"
@@ -101,11 +101,11 @@ jobs:
           if ($LASTEXITCODE -ge 8) { throw "Portable Python copy failed with robocopy exit code $LASTEXITCODE" }
           $required = @(
             (Join-Path $source "CMakeLists.txt"),
-            (Join-Path $source "tools\\build_windows.ps1"),
-            (Join-Path $source "ndsrecomp\\external\\arm-recomp-core\\cmake\\ArmRecompCore.cmake"),
-            (Join-Path $msysDestination "ucrt64\\bin\\g++.exe"),
-            (Join-Path $msysDestination "ucrt64\\bin\\cmake.exe"),
-            (Join-Path $msysDestination "ucrt64\\bin\\ninja.exe"),
+            (Join-Path $source "tools\build_windows.ps1"),
+            (Join-Path $source "ndsrecomp\external\arm-recomp-core\cmake\ArmRecompCore.cmake"),
+            (Join-Path $msysDestination "ucrt64\bin\g++.exe"),
+            (Join-Path $msysDestination "ucrt64\bin\cmake.exe"),
+            (Join-Path $msysDestination "ucrt64\bin\ninja.exe"),
             (Join-Path $pythonDestination "python.exe")
           )
           foreach ($path in $required) {
