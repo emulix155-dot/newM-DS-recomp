@@ -26,6 +26,11 @@ const (
 )
 
 func main() {
+	if len(os.Args) == 1 {
+		runGUI()
+		return
+	}
+
 	verifyOnly := flag.Bool("verify-only", false, "validate a ROM and exit without building")
 	noLaunch := flag.Bool("no-launch", false, "build the game but do not start it afterwards")
 	outputDir := flag.String("output", "", "game data output directory (default: <repository>/release/game_data)")
