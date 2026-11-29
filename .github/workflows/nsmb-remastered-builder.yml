@@ -327,8 +327,7 @@ jobs:
         shell: msys2 {0}
         run: |
           cmake --build build/ci-runner --target nds_runner frontend_config_test --parallel 4
-          ctest --test-dir build/ci-runner -R '^frontend_config_test
- --output-on-failure
+          ctest --test-dir build/ci-runner --output-on-failure -R frontend_config_test
 
       - name: Configure NSMB recomp-ui launcher
         shell: msys2 {0}
