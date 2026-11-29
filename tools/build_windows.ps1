@@ -99,7 +99,7 @@ $item = Get-Item -LiteralPath $rom
 if ($item.Length -ne 33554432) { throw "ROM size must be exactly 33,554,432 bytes." }
 
 Step "Resolve correct NSMB DS box art"
-$boxartPath = Join-Path $root "assets\\boxart_nsmb_us.png"
+$boxartPath = Join-Path $root "assets\boxart_nsmb_us.png"
 if (-not (Test-Path -LiteralPath $boxartPath) -or (Get-Item -LiteralPath $boxartPath).Length -lt 50000) {
     $boxartUrl = "https://images.launchbox-app.com/a08e82a1-34b7-455e-bdb5-277a28a05cfc.png"
     $boxartTemp = "$boxartPath.download"
