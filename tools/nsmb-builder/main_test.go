@@ -171,6 +171,9 @@ func TestBuilderEnvironmentActivatesBundledTools(t *testing.T) {
 	if values["PYTHONHOME"] != filepath.Join(support, "python") {
 		t.Fatalf("unexpected PYTHONHOME: %q", values["PYTHONHOME"])
 	}
+	if values["NSMB_PYTHON"] != filepath.Join(support, "python", "python.exe") {
+		t.Fatalf("unexpected NSMB_PYTHON: %q", values["NSMB_PYTHON"])
+	}
 	for _, required := range []string{
 		filepath.Join(support, "python"),
 		filepath.Join(support, "msys64", "ucrt64", "bin"),
@@ -181,7 +184,7 @@ func TestBuilderEnvironmentActivatesBundledTools(t *testing.T) {
 			t.Fatalf("PATH %q does not contain %q", values["PATH"], required)
 		}
 	}
-	if len(env) != 4 {
+	if len(env) != 5 {
 		t.Fatalf("environment should replace duplicate PATH and add two variables, got %d entries: %#v", len(env), env)
 	}
 }
