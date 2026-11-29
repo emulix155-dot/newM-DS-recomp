@@ -142,6 +142,7 @@ type uiEvent struct {
 	text     string
 	err      error
 	progress int
+	exitCode int
 }
 
 type uiState struct {
@@ -643,6 +644,29 @@ func drainEvents(s *uiState) {
 			case "progress":
 				setProgress(s, event.progress)
 				setStatus(s, fmt.Sprintf("%s (%d%%)", event.text, event.progress))
+			case "playdone":
+				if event.err != nil || event.exitCode != 0 {
+					setStatus(s, fmt.Sprintf("Game launcher exited (code %d)", event.exitCode))
+					appendLog(s, fmt.Sprintf("GAME PROCESS EXITED: code %d; %v", event.exitCode, event.err))
+					if logText, readErr := os.ReadFile(event.text); readErr == nil {
+						lines := strings.Split(strings.TrimSpace(string(logText)), "\\n")
+						start := 0
+						if len(lines) > 30 { start = len(lines) - 30 }
+						appendLog(s, "--- runtime log (last 30 lines) ---")
+						for _, line := range lines[start:] {
+							line = strings.TrimSpace(strings.TrimSuffix(line, "\\r"))
+							if line != "" { appendLog(s, line) }
+						}
+					} else {
+						appendLog(s, "Runtime log unavailable: "+readErr.Error())
+					}
+					guiMessage(s.window,
+						fmt.Sprintf("The game launcher exited with code %d. The last runtime log lines are shown in Build Output.", event.exitCode),
+						"Game launch failed", 0x10)
+				} else {
+					setStatus(s, "Game launcher closed")
+					appendLog(s, "Game launcher exited normally.")
+				}
 			case "done":
 				s.building = false
 				procEnableWindow.Call(s.buildBtn, 1)
@@ -693,8 +717,21 @@ func startPlay(s *uiState) {
 		guiMessage(s.window, "Could not start the game:\n"+err.Error(), "Launch failed", 0x10)
 		return
 	}
-	setStatus(s, "Game launched")
-	appendLog(s, "Launched "+gameExe)
+	runtimeLog := filepath.Join(gameDir, "NSMB-DS-Remastered-runtime.log")
+	setStatus(s, "Game process started — waiting for launcher")
+	appendLog(s, "Started "+gameExe)
+	appendLog(s, "Runtime diagnostics: "+runtimeLog)
+	// Start only confirms process creation. Wait asynchronously so that a
+	// launcher/runner which exits immediately is not reported as a successful
+	// game launch, and surface its exit code plus the runtime log to the user.
+	go func() {
+		err := cmd.Wait()
+		exitCode := -1
+		if cmd.ProcessState != nil {
+			exitCode = cmd.ProcessState.ExitCode()
+		}
+		s.events <- uiEvent{kind: "playdone", err: err, exitCode: exitCode, text: runtimeLog}
+	}()
 }
 
 func readControlText(hwnd uintptr) string {
