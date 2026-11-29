@@ -55,13 +55,11 @@ using ProfileClock = std::chrono::steady_clock;
 bool profiling();
 void profile_add(uint64_t& dst, ProfileClock::time_point start);
 
-// Internal-resolution (HD) multiplier for the accelerated renderer. 4x of a
-// 448-wide adaptive raster is 1792x768; the compute renderer's tile and span
-// buffers grow with it, so this is deliberately capped well below what the
-// shader constants would otherwise permit.
-// 8x is intended for desktop GPUs. At the maximum adaptive width (448),
-// the 3D framebuffer is 3584x1536; compute buffers remain within the
-// 128 MiB minimum SSBO limit and are checked by the GL startup path.
+// Internal-resolution (HD) multiplier for the accelerated renderer.
+// Eight-times rendering is experimental: intermediate SSBOs grow with the
+// square of the scale. nds_gpu3d_use_compute_renderer() checks the actual
+// driver's GL_MAX_SHADER_STORAGE_BLOCK_SIZE before allocating them; the
+// automatic renderer policy falls back to software when the limits are too low.
 constexpr uint8_t kMaxInternalScale = 8u;
 uint8_t g_internal_scale = 1u;
 #if defined(NDS_HAVE_COMPUTE_RENDERER)
@@ -485,6 +483,42 @@ bool nds_gpu3d_use_compute_renderer() {
                      "[gpu3d] compute render width %u is unsupported\n",
                      render_width);
         return false;
+    }
+    // Reject scales whose largest per-layer compute buffers exceed this
+    // device's real SSBO limit. GL 4.3 guarantees only 128 MiB, while some
+    // desktop drivers expose more. Never rely on an allocation error after
+    // partially creating the renderer.
+    if (g_internal_scale > 1u) {
+        GLint64 max_ssbo_bytes = 0;
+        GLint max_texture_size = 0;
+        glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &max_ssbo_bytes);
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture_size);
+        const uint64_t hires_width =
+            static_cast<uint64_t>(render_width) * g_internal_scale;
+        const uint64_t hires_height = 192u * g_internal_scale;
+        const uint64_t tiles = (hires_width / 8u) * (hires_height / 8u);
+        const uint64_t tile_layer_bytes = 4u * 8u * 8u * tiles * 16u;
+        const uint64_t final_tile_bytes = 4u * 3u * 2u * hires_width * hires_height;
+        if (max_ssbo_bytes <= 0 ||
+            tile_layer_bytes > static_cast<uint64_t>(max_ssbo_bytes) ||
+            final_tile_bytes > static_cast<uint64_t>(max_ssbo_bytes) ||
+            hires_width > static_cast<uint64_t>(max_texture_size) ||
+            hires_height > static_cast<uint64_t>(max_texture_size)) {
+            std::fprintf(stderr,
+                "[gpu3d] requested %ux raster (%llux%llu) exceeds device limits "
+                "(max SSBO=%lld bytes, max texture=%d); compute renderer unavailable\\n",
+                static_cast<unsigned>(g_internal_scale),
+                static_cast<unsigned long long>(hires_width),
+                static_cast<unsigned long long>(hires_height),
+                static_cast<long long>(max_ssbo_bytes), max_texture_size);
+            return false;
+        }
+        std::fprintf(stderr,
+            "[gpu3d] 8x preflight: tile-layer=%llu MiB, final-tile=%llu MiB, "
+            "max SSBO=%llu MiB\\n",
+            static_cast<unsigned long long>(tile_layer_bytes / (1024u * 1024u)),
+            static_cast<unsigned long long>(final_tile_bytes / (1024u * 1024u)),
+            static_cast<unsigned long long>(max_ssbo_bytes / (1024 * 1024)));
     }
     auto renderer = melonDS::ComputeRenderer::New();
     if (!renderer || compute_gl_stage_failed("initialization")) return false;
