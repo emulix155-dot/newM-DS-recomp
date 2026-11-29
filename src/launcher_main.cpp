@@ -387,7 +387,7 @@ int main(int argc, char** argv) {
     game.num_known_sha1 = std::size(sha1);
     game.lock_device = 0;
     game.hide_rebind = 0;
-    game.boxart_path = "assets/img/boxart.tga";
+    game.boxart_path = "assets/img/boxart.png";
     game.has_internal_resolution = 1;
     game.display_layout_labels = display_layouts;
     game.num_display_layouts = std::size(display_layouts);
