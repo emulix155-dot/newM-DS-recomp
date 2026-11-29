@@ -585,25 +585,6 @@ func buildInBackground(s *uiState, powershell, root, rom, logPath string) {
 	s.events <- uiEvent{kind: "done", err: err}
 }
 
-func parseBuildLogLine(line string) (uiEvent, bool) {
-	line = strings.TrimSpace(strings.TrimSuffix(line, "\\r"))
-	if line == "" {
-		return uiEvent{}, false
-	}
-	if strings.HasPrefix(line, "@@NSMB_PROGRESS|") {
-		parts := strings.SplitN(line, "|", 3)
-		if len(parts) != 3 {
-			return uiEvent{}, false
-		}
-		percent, err := strconv.Atoi(parts[1])
-		if err != nil || percent < 0 || percent > 100 {
-			return uiEvent{}, false
-		}
-		return uiEvent{kind: "progress", text: parts[2], progress: percent}, true
-	}
-	return uiEvent{kind: "log", text: line}, true
-}
-
 func tailBuildLog(s *uiState, path string, stop <-chan struct{}, finished chan<- struct{}) {
 	defer close(finished)
 	ticker := time.NewTicker(150 * time.Millisecond)
@@ -638,7 +619,7 @@ func tailBuildLog(s *uiState, path string, stop <-chan struct{}, finished chan<-
 				continue
 			}
 			if event, ok := parseBuildLogLine(line); ok {
-				s.events <- event
+				s.events <- uiEvent{kind: event.kind, text: event.text, progress: event.progress}
 			}
 		}
 	}
