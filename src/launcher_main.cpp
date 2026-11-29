@@ -175,8 +175,11 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
     fs::create_directories(bios, ec);
     fs::create_directories(save_dir, ec);
 
-    const bool separate = (display_layout == 0 || display_layout == 2 || adaptive);
-    const bool layout_lock_60fps = (display_layout == 0 || display_layout == 1);
+    const bool top_only = (display_layout == 4);
+    const bool separate = !top_only &&
+        (display_layout == 0 || display_layout == 2 || adaptive);
+    const bool layout_lock_60fps =
+        (display_layout == 0 || display_layout == 1 || top_only);
     const bool lock_60fps = layout_lock_60fps || mod_lock_60fps;
 
     const bool no_dumps_mode = true;
@@ -186,7 +189,8 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
         L" --interactive --rom " + quote(fs::path(rom_path)) +
         L" --save-path " + quote(save) +
         L" --config " + quote(config) +
-        L" --screen-layout " + (separate ? L"separate" : L"stacked") +
+        L" --screen-layout " +
+        (top_only ? L"top-only" : (separate ? L"separate" : L"stacked")) +
         L" --adaptive-widescreen " +
         (adaptive ? L"top" : L"none") +
         L" --supersampling " + std::to_wstring(supersampling) +
@@ -255,7 +259,7 @@ int main(int argc, char** argv) {
     settings.player_src[0] = 2;
     settings.supersampling = 1;
     settings.antialiasing = 0;
-    settings.display_layout = 0;
+    settings.display_layout = 4;
     settings.renderer = 0;
 
     static const char* const sha1[] = { kKnownSha1 };
@@ -264,6 +268,7 @@ int main(int argc, char** argv) {
         "Stacked window (60 FPS)",
         "Separate windows (Unlocked)",
         "Stacked window (Unlocked)",
+        "Top screen only (60 FPS)",
     };
     static const char* const renderers[] = {
         "Automatic (OpenGL preferred)",
