@@ -138,6 +138,12 @@ jobs:
           foreach ($path in $required) {
             if (-not (Test-Path $path)) { throw "Required bundled support file missing: $path" }
           }
+          # Import the standard library and project dependency using the exact
+          # interpreter copied into Support. This catches mismatched python.exe
+          # and Lib/ versions (for example SRE module mismatch).
+          $bundledPython = Join-Path $pythonDestination "python.exe"
+          & $bundledPython -c "import sys, argparse, re, ndspy; print('Bundled Python:', sys.version); print('Executable:', sys.executable); print('Prefix:', sys.prefix)"
+          if ($LASTEXITCODE -ne 0) { throw "Bundled Python runtime failed stdlib/ndspy import validation." }
           @"
           NSMB DS Remastered portable build support
 
