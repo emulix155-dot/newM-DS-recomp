@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-var appVersion = "0.3.0-alpha"
+var appVersion = "0.4.0-alpha"
 
 const (
 	expectedROMSize  = int64(33_554_432)
