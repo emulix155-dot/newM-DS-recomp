@@ -230,7 +230,7 @@ func findSourceAndSupport(executableDir string) (string, string, error) {
 	root, err := findRepositoryRoot(executableDir)
 	if err == nil {
 		support := filepath.Join(executableDir, "Support")
-		if info, statErr := os.Stat(support); statErr == nil && info.IsDir() {
+		if fileExists(filepath.Join(support, "source", "CMakeLists.txt")) {
 			return root, support, nil
 		}
 		return root, "", nil
@@ -241,6 +241,26 @@ func findSourceAndSupport(executableDir string) (string, string, error) {
 		return root, support, nil
 	}
 	return "", "", fmt.Errorf("source checkout not found; expected a complete checkout beside the executable or Support\\source (%v)", err)
+}
+
+// validateBundledSupport ensures the portable compiler and Python runtime are
+// present before the GUI enables the Build button.
+func validateBundledSupport(supportDir string) error {
+	required := []string{
+		filepath.Join(supportDir, "source", "CMakeLists.txt"),
+		filepath.Join(supportDir, "source", "tools", "build_windows.ps1"),
+		filepath.Join(supportDir, "msys64", "ucrt64", "bin", "g++.exe"),
+		filepath.Join(supportDir, "msys64", "ucrt64", "bin", "cmake.exe"),
+		filepath.Join(supportDir, "msys64", "ucrt64", "bin", "ninja.exe"),
+		filepath.Join(supportDir, "msys64", "ucrt64", "bin", "SDL3.dll"),
+		filepath.Join(supportDir, "python", "python.exe"),
+	}
+	for _, path := range required {
+		if !fileExists(path) {
+			return fmt.Errorf("required bundled build file is missing: %s", path)
+		}
+	}
+	return nil
 }
 
 // builderEnvironment activates toolchain and Python copies bundled under Support.
