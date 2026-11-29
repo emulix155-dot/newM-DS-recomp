@@ -2271,7 +2271,8 @@ static const char* elide_left(const char* s, float max_w, char* out, size_t cap)
 // has_fullscreen_toggle no longer gates anything — see recomp_launcher.h).
 bool any_deep_display(const LauncherModel* m) {
     return m->has_window_size || m->has_renderer || m->has_supersampling ||
-           m->has_antialiasing || m->has_texture_filter || m->has_screen_kind ||
+           m->has_internal_resolution || m->has_antialiasing ||
+           m->has_texture_filter || m->has_screen_kind ||
            m->has_fmv_filter ||
            m->has_frame_interp || m->has_skip_fmv ||
            m->has_geometry_precision ||
@@ -2494,6 +2495,21 @@ void draw_display_controls(LauncherModel* m, const LauncherTheme& th) {
                 "Offline: full software/GL supersampling.\n"
                 "Netplay (OpenGL): present quality via GPU FBO;\n"
                 "CPU VRAM authority stays at 1x for snaps/digests.");
+        }
+    }
+
+    if (m->has_internal_resolution) {
+        row_label("Internal resolution", th);
+        ImGui::PushID("internal_resolution");
+        if (ImGui::Button(launcher_model_internal_resolution_label(m),
+                          ImVec2(px(120), px(30))))
+            launcher_model_cycle_internal_resolution(m);
+        ImGui::PopID();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
+            ImGui::SetTooltip(
+                "3D raster resolution multiplier: 1x / 2x / 4x / 8x.\\n"
+                "Higher values increase GPU memory and rendering cost.\\n"
+                "8x rendering requires the OpenGL 4.3 compute renderer.");
         }
     }
 
