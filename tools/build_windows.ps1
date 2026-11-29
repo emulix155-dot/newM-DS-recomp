@@ -118,16 +118,18 @@ try {
     if ($recompilerCandidates.Count -eq 0) { throw "nds_recompile.exe was not produced by the NSMB generator build." }
     $recompiler = $recompilerCandidates[0].FullName
     $ndsGenerated = Join-Path $root "ndsrecomp\generated"
-    $freebios = Join-Path $root "ndsrecomp\third_party\freebios"
+    $freebiosInputs = Join-Path $buildRootPath "freebios-inputs"
+    $extractFreebios = Join-Path $root "ndsrecomp\tools\extract_freebios_images.py"
+    Run $python @($extractFreebios, "--source", (Join-Path $root "ndsrecomp\vendor\freebios\freebios_images.cpp"), "--out", $freebiosInputs)
     $freebiosJobs = @(
         @{ Config = "freebios9.toml"; Image = "drastic_bios_arm9.bin"; Bank = "freebios_arm9" },
         @{ Config = "freebios7.toml"; Image = "drastic_bios_arm7.bin"; Bank = "freebios_arm7" }
     )
     foreach ($job in $freebiosJobs) {
         $config = Join-Path $root ("ndsrecomp\bios\" + $job.Config)
-        $image = Join-Path $freebios $job.Image
+        $image = Join-Path $freebiosInputs $job.Image
         if (-not (Test-Path $config) -or -not (Test-Path $image)) {
-            throw "FreeBIOS static bank input missing: $config or $image. Clone with --recurse-submodules."
+            throw "FreeBIOS static bank input missing: $config or $image."
         }
         Run $recompiler @("--config", $config, "--bin", $image, "--out", $ndsGenerated, "--bank", $job.Bank, "--shards", "1")
     }
