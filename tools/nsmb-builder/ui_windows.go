@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -138,9 +139,10 @@ type openFileNameW struct {
 }
 
 type uiEvent struct {
-	kind string
-	text string
-	err  error
+	kind     string
+	text     string
+	err      error
+	progress int
 }
 
 type uiState struct {
@@ -159,8 +161,9 @@ type uiState struct {
 	exePath    string
 	root       string
 	supportDir string
-	gameDir    string
-	romPath string
+	gameDir      string
+	romPath      string
+	buildLogPath string
 
 	building bool
 	started  time.Time
@@ -331,7 +334,7 @@ func createControls(s *uiState) {
 	s.playBtn = create("BUTTON", "Play", bsPushButton|wsTabStop, 0, 190, 205, 150, 38, idPlay)
 	s.statusText = create("STATIC", "Checking local build…", 0, 0, 360, 211, 350, 22, idStatus)
 	s.elapsedText = create("STATIC", "Elapsed: 00:00", 0, 0, 28, 258, 170, 20, idElapsed)
-	s.progress = create("msctls_progress32", "", pbsMarquee, 0, 28, 283, 682, 20, idProgress)
+	s.progress = create("msctls_progress32", "", 0, 0, 28, 283, 682, 20, idProgress)
 	procSendMessageW.Call(s.progress, pbmSetRange32, 0, 100)
 
 	create("STATIC", "BUILD OUTPUT", 0, 0, 28, 324, 680, 20, 0)
@@ -340,7 +343,6 @@ func createControls(s *uiState) {
 	create("STATIC", "Your ROM stays local. Game data is generated in release\\game_data.", 0, 0, 28, 535, 680, 20, 0)
 
 	procEnableWindow.Call(s.playBtn, 0)
-	procSendMessageW.Call(s.progress, pbmSetMarquee, 0, 0)
 
 	if gameExe, _ := findGameInDirectory(s.gameDir); gameExe != "" {
 		setStatus(s, "Game data found — ready to play")
@@ -507,27 +509,34 @@ func startBuild(s *uiState) {
 		guiMessage(s.window, err.Error(), "PowerShell unavailable", 0x10)
 		return
 	}
+	s.buildLogPath = filepath.Join(filepath.Dir(s.exePath), "NSMB-DS-Remastered-build.log")
+	if err := os.WriteFile(s.buildLogPath, nil, 0644); err != nil {
+		guiMessage(s.window, "Cannot create the build log file: "+err.Error(), "Build error", 0x10)
+		return
+	}
 	s.building = true
 	s.started = time.Now()
 	procEnableWindow.Call(s.buildBtn, 0)
 	procEnableWindow.Call(s.playBtn, 0)
 	procEnableWindow.Call(s.browseBtn, 0)
-	procSendMessageW.Call(s.progress, pbmSetMarquee, 1, 65)
-	setStatus(s, "Building native game data…")
+	setProgress(s, 1)
+	setStatus(s, "Starting native build…")
 	setElapsed(s, "Elapsed: 00:00")
 	appendLog(s, "")
 	appendLog(s, "ROM verified: "+path)
-	appendLog(s, "Starting the native build. This can take a while on the first run.")
+	appendLog(s, "Build log: "+s.buildLogPath)
+	appendLog(s, "Starting the native build. Build phases and compiler output will appear below.")
 
-	go buildInBackground(s, powershell, root, path)
+	go buildInBackground(s, powershell, root, path, s.buildLogPath)
 }
 
-func buildInBackground(s *uiState, powershell, root, rom string) {
+func buildInBackground(s *uiState, powershell, root, rom, logPath string) {
 	cmd := exec.Command(powershell,
 		"-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
 		"-File", filepath.Join(root, "tools", "build_windows.ps1"),
 		"-RomPath", rom,
 		"-OutputDirectory", s.gameDir,
+		"-LogPath", logPath,
 		"-NoLaunch",
 	)
 	cmd.Dir = root
@@ -547,14 +556,18 @@ func buildInBackground(s *uiState, powershell, root, rom string) {
 		return
 	}
 
+	stopTail := make(chan struct{})
+	tailDone := make(chan struct{})
+	go tailBuildLog(s, logPath, stopTail, tailDone)
+
 	var readers sync.WaitGroup
-	readPipe := func(reader io.Reader) {
+	readPipe := func(reader io.Reader, forward bool) {
 		defer readers.Done()
 		scanner := bufio.NewScanner(reader)
 		scanner.Buffer(make([]byte, 4096), 2*1024*1024)
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
-			if line != "" {
+			if forward && line != "" {
 				s.events <- uiEvent{kind: "log", text: line}
 			}
 		}
@@ -563,11 +576,69 @@ func buildInBackground(s *uiState, powershell, root, rom string) {
 		}
 	}
 	readers.Add(2)
-	go readPipe(stdout)
-	go readPipe(stderr)
+	go readPipe(stdout, false) // The build log file is the authoritative live output.
+	go readPipe(stderr, true)  // Preserve PowerShell terminating errors as a fallback.
 	readers.Wait()
 	err = cmd.Wait()
+	close(stopTail)
+	<-tailDone
 	s.events <- uiEvent{kind: "done", err: err}
+}
+
+func tailBuildLog(s *uiState, path string, stop <-chan struct{}, finished chan<- struct{}) {
+	defer close(finished)
+	ticker := time.NewTicker(150 * time.Millisecond)
+	defer ticker.Stop()
+	var offset int64
+	pending := ""
+	readNew := func(final bool) {
+		file, err := os.Open(path)
+		if err != nil {
+			return
+		}
+		defer file.Close()
+		if _, err := file.Seek(offset, io.SeekStart); err != nil {
+			return
+		}
+		chunk, err := io.ReadAll(file)
+		if err != nil || len(chunk) == 0 {
+			return
+		}
+		offset += int64(len(chunk))
+		combined := pending + string(chunk)
+		lines := strings.Split(combined, "\n")
+		if final {
+			pending = ""
+		} else {
+			pending = lines[len(lines)-1]
+			lines = lines[:len(lines)-1]
+		}
+		for _, raw := range lines {
+			line := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
+			if line == "" {
+				continue
+			}
+			if strings.HasPrefix(line, "@@NSMB_PROGRESS|") {
+				parts := strings.SplitN(line, "|", 3)
+				if len(parts) == 3 {
+					if percent, parseErr := strconv.Atoi(parts[1]); parseErr == nil {
+						s.events <- uiEvent{kind: "progress", text: parts[2], progress: percent}
+					}
+				}
+			} else {
+				s.events <- uiEvent{kind: "log", text: line}
+			}
+		}
+	}
+	for {
+		readNew(false)
+		select {
+		case <-stop:
+			readNew(true)
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func drainEvents(s *uiState) {
@@ -577,9 +648,11 @@ func drainEvents(s *uiState) {
 			switch event.kind {
 			case "log":
 				appendLog(s, event.text)
+			case "progress":
+				setProgress(s, event.progress)
+				setStatus(s, fmt.Sprintf("%s (%d%%)", event.text, event.progress))
 			case "done":
 				s.building = false
-				procSendMessageW.Call(s.progress, pbmSetMarquee, 0, 0)
 				procEnableWindow.Call(s.buildBtn, 1)
 				procEnableWindow.Call(s.browseBtn, 1)
 				if event.err != nil {
