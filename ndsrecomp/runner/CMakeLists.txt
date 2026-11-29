@@ -425,6 +425,9 @@ set_target_properties(nds_runner PROPERTIES OUTPUT_NAME "${NDS_RUNNER_OUTPUT_NAM
 target_compile_definitions(nds_runner PRIVATE
     NDS_APPLICATION_NAME="${NDS_APPLICATION_NAME}"
     NDS_RUNNER_FILENAME="$<TARGET_FILE_NAME:nds_runner>")
+if(NDS_FREEBIOS_ONLY)
+    target_compile_definitions(nds_runner PRIVATE NDS_FREEBIOS_ONLY=1)
+endif()
 ndsrecomp_limit_link(nds_runner)
 if(NOT NDS_PGO_MODE STREQUAL "OFF")
     if(MSVC)
