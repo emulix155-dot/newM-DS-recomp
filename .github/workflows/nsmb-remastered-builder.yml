@@ -46,13 +46,27 @@ jobs:
         run: |
           $tokens = $null
           $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile(
             "$PWD/tools/build_windows.ps1", [ref]$tokens, [ref]$errors
-          ) | Out-Null
+          )
           if ($errors.Count -gt 0) {
             $errors | ForEach-Object { Write-Error $_.Message }
             exit 1
           }
+
+          # Exercise the actual Run function parsed from the build script.
+          # This catches argument-forwarding regressions before a release is made.
+          $runFunction = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Run"
+          }, $true)
+          if (-not $runFunction) { throw "Run function was not found in build_windows.ps1" }
+          . ([scriptblock]::Create($runFunction.Extent.Text))
+          $probeOutput = Run "$env:WINDIR\System32\cmd.exe" @("/d", "/c", "echo NSMB_RUN_ARGUMENT_FORWARDING_OK")
+          if (($probeOutput -join "`n") -notmatch "NSMB_RUN_ARGUMENT_FORWARDING_OK") {
+            throw "Run did not forward its arguments to the child process."
+          }
+          Write-Host "Run argument-forwarding test passed."
       - name: Build unified Windows x64 executable
         working-directory: tools/nsmb-builder
         run: |
