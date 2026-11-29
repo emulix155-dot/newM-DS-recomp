@@ -155,8 +155,8 @@ std::wstring quote(const fs::path& value) {
 
 bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
                    int display_layout, bool adaptive,
-                   int supersampling, int antialiasing, int renderer,
-                   bool mod_lock_60fps) {
+                   int supersampling, int internal_resolution,
+                   int antialiasing, int renderer, bool mod_lock_60fps) {
     const fs::path runner = game_dir / "New Super Mario Bros DS Decomp Runner.exe";
     const fs::path config = game_dir / "game.toml";
     const fs::path bios = game_dir / "bios";
