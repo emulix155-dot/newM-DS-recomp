@@ -353,6 +353,7 @@ typedef struct {
     bool     has_window_size;
     bool     has_renderer;
     bool     has_supersampling;
+    bool     has_internal_resolution;
     bool     has_antialiasing;
     bool     has_texture_filter;
     bool     has_fmv_filter;
@@ -638,6 +639,8 @@ void launcher_model_toggle_renderer(LauncherModel* m);         // Software/OpenG
 const char* launcher_model_renderer_label(const LauncherModel* m);
 void launcher_model_cycle_supersampling(LauncherModel* m);     // 1x..4x wrap
 const char* launcher_model_supersampling_label(const LauncherModel* m);
+void launcher_model_cycle_internal_resolution(LauncherModel* m); // 1x/2x/4x/8x
+const char* launcher_model_internal_resolution_label(const LauncherModel* m);
 void launcher_model_cycle_aa(LauncherModel* m);            // Off/2x/4x/8x (MSAA sample count)
 const char* launcher_model_aa_label(const LauncherModel* m);
 void launcher_model_toggle_texture_filter(LauncherModel* m);   // Nearest/Bilinear
