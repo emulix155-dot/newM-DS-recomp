@@ -2222,7 +2222,7 @@ int nds_run_interactive_frontend(const NdsFrontendOptions& options) {
                 sdl_set_mouse_button_state(injected, false);
                 injected.button.x =
                     (bottom_content_left + 127) * kWindowScale;
-                injected.button.y = (presentation.separate
+                injected.button.y = ((presentation.separate || presentation.top_only)
                     ? 180 : 192 + 180) * kWindowScale;
                 selftest_event_error |= !sdl_push_event(injected);
                 selftest_touch_up = true;
