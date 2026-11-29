@@ -385,7 +385,7 @@ func windowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 }
 
 func browseROM(s *uiState) {
-	filter, _ := syscall.UTF16FromString("Nintendo DS ROM (*.nds)\x00*.nds\x00All files (*.*)\x00*.*\x00\x00")
+	filter := multiString("Nintendo DS ROM (*.nds)", "*.nds", "All files (*.*)", "*.*")
 	title, _ := syscall.UTF16PtrFromString("Select your clean New Super Mario Bros. DS ROM")
 	buffer := make([]uint16, 32768)
 	ofn := openFileNameW{
