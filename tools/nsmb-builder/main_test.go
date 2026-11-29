@@ -219,3 +219,33 @@ func TestValidateBundledSupport(t *testing.T) {
 		t.Fatal("incomplete support package was accepted")
 	}
 }
+
+func TestParseBuildLogLine(t *testing.T) {
+	t.Run("progress marker", func(t *testing.T) {
+		event, ok := parseBuildLogLine("@@NSMB_PROGRESS|35|Extract ROM and generate static C banks")
+		if !ok {
+			t.Fatal("expected progress marker to parse")
+		}
+		if event.kind != "progress" || event.progress != 35 || event.text != "Extract ROM and generate static C banks" {
+			t.Fatalf("unexpected event: %#v", event)
+		}
+	})
+	t.Run("ordinary output", func(t *testing.T) {
+		event, ok := parseBuildLogLine("[20:14:03] [cmake.exe] --build generator")
+		if !ok || event.kind != "log" || event.text != "[20:14:03] [cmake.exe] --build generator" {
+			t.Fatalf("unexpected ordinary log event: %#v, ok=%v", event, ok)
+		}
+	})
+	t.Run("invalid progress is ignored", func(t *testing.T) {
+		for _, line := range []string{
+			"@@NSMB_PROGRESS|oops|bad",
+			"@@NSMB_PROGRESS|101|too high",
+			"@@NSMB_PROGRESS|-1|negative",
+			"@@NSMB_PROGRESS|12",
+		} {
+			if _, ok := parseBuildLogLine(line); ok {
+				t.Fatalf("invalid progress marker accepted: %q", line)
+			}
+		}
+	})
+}
