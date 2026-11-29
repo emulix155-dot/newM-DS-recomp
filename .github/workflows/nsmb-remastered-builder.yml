@@ -41,6 +41,18 @@ jobs:
         run: |
           go test ./...
           go vet ./...
+      - name: Validate Windows build script syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            "$PWD/tools/build_windows.ps1", [ref]$tokens, [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
       - name: Build Windows x64 executable
         working-directory: tools/nsmb-builder
         run: |
