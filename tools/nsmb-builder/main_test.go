@@ -185,7 +185,7 @@ func TestBuilderEnvironmentActivatesBundledTools(t *testing.T) {
 		}
 	}
 	if len(env) != 5 {
-		t.Fatalf("environment should replace duplicate PATH and add two variables, got %d entries: %#v", len(env), env)
+		t.Fatalf("environment should replace PATH and add three bundled tool variables, got %d entries: %#v", len(env), env)
 	}
 }
 
