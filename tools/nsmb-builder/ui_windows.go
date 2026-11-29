@@ -527,7 +527,7 @@ func buildInBackground(s *uiState, powershell, root, rom string) {
 		"-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
 		"-File", filepath.Join(root, "tools", "build_windows.ps1"),
 		"-RomPath", rom,
-		"-OutputDirectory", filepath.Join(root, "release", "game_data"),
+		"-OutputDirectory", s.gameDir,
 		"-NoLaunch",
 	)
 	cmd.Dir = root
