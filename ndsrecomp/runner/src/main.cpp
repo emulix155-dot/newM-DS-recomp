@@ -779,7 +779,7 @@ int main(int argc, char** argv) {
         if (!nds_parse_supersampling(value,
                                      &frontend_options.supersampling)) {
             std::fprintf(stderr,
-                         "invalid NDS_SUPERSAMPLING (expected 1..4)\n");
+                         "invalid NDS_SUPERSAMPLING (expected 1..8)\n");
             return 2;
         }
     }
