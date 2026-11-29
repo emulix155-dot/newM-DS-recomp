@@ -757,6 +757,8 @@ struct RecompLauncherCSettings {
     char rom_patch_source_path[512];
     char rom_patch_sha1[41];
     char rom_patch_crc32[9];
+    /* Native 3D raster scale: 1, 2, 4, or 8. Appended for ABI stability. */
+    int internal_resolution;
 };
 
 /* Values for RecompLauncherCSettings.vsync (1-based; 0 = unset). */
@@ -1267,6 +1269,10 @@ typedef struct RecompLauncherCGameInfo {
     const char* rom_patch_note;
     const char* rom_patch_cache_dir;
     const char* rom_patch_required_sha1;
+
+    /* Show the DS/native 3D internal-resolution selector (1x/2x/4x/8x).
+     * Appended to preserve all existing GameInfo field offsets. */
+    int has_internal_resolution;
 } RecompLauncherCGameInfo;
 
 /* recomp_launcher_run_window return codes */
