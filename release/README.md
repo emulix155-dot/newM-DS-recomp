@@ -1,20 +1,26 @@
-# NSMB DS Remastered — Windows GUI Builder
+# NSMB DS Remastered — Portable Windows Builder
 
-The user-facing program is `release/NSMB-DS-Remastered.exe`, a native Windows graphical application.
+The release ZIP contains a native Windows GUI application and its complete local build support.
 
-## Builder window
+## Getting started
 
-- Browse for or drag and drop a clean USA A2DE revision 0 ROM.
-- Select **Build** to verify the image and start the local native build.
-- Build output, elapsed time, and errors appear in the window; no terminal window is shown.
-- Select **Play** when the native game launcher has been produced.
-- On later launches, the same executable detects `release/game_data/` and enables Play.
+1. Extract the **entire ZIP** into a writable local folder. Keep the `Support` folder beside `NSMB-DS-Remastered.exe`.
+2. Open `NSMB-DS-Remastered.exe`.
+3. Browse for your own clean USA A2DE revision 0 ROM, or drag the `.nds` file into the window.
+4. Select **Build**. The window displays build output, elapsed time and errors.
+5. When the build completes, select **Play**. On subsequent launches, Play is available directly.
 
-## Important prerequisites
+The package includes the source checkout and submodules, MSYS2 UCRT64 GCC/CMake/Ninja/SDL3, and Python with ndspy. A separate MSYS2 or Python installation is not required. Internet access is not required for the local build once the ZIP has been fully extracted.
 
-This executable is the graphical frontend; it is not a fully self-contained offline build environment. It must be placed in the `release/` directory of a complete source checkout with recursive submodules. The build script also requires Windows x64, PowerShell, MSYS2 UCRT64 with GCC/CMake/Ninja/SDL3, and Python 3.11+ with `ndspy`.
+## Package layout
 
-The current release pipeline compiles and tests the GUI executable and the generic native runner. It does not compile the title-specific game data, because that requires the user's local ROM and a complete Windows build toolchain. The native game must be built locally from the user's own clean ROM.
+- `NSMB-DS-Remastered.exe`: graphical Build/Play front end
+- `Support/source/`: complete source tree and initialized submodules
+- `Support/msys64/ucrt64/`: Windows compiler and SDL3/CMake/Ninja toolchain
+- `Support/python/`: Python runtime with ndspy
+- `game_data/`: generated locally after a successful build; contains the local ROM copy and native executables
+
+Do not separate the EXE from the Support folder. Extract to a writable local disk rather than launching the EXE from inside the ZIP or from a read-only/network folder.
 
 ## Accepted ROM
 
@@ -23,8 +29,8 @@ The current release pipeline compiles and tests the GUI executable and the gener
 - SHA-1: `a22713711b5cd58dfbafc9688dadea66c59888ce`
 - SHA-256: `9f67fef1b4c73e966767f6153431ada3751dc1b0da2c70f386c14a5e3017f354`
 
+The ROM is not included in the release ZIP. The builder verifies it before building and copies it to the local `game_data/` output directory. Never upload or redistribute the ROM or locally generated game data.
+
 ## Current limitations
 
-This remains an experimental recompilation. New Super Mario Bros. Wii character/model replacement is not implemented. The configured 8x option applies to the 3D raster path and still needs in-game validation. CI runner compilation is not a claim that the complete game has been built or validated.
-
-Never upload or redistribute the ROM or the locally generated `release/game_data/` folder.
+This remains an experimental recompilation. New Super Mario Bros. Wii character/model replacement is not implemented. The configured 8x option applies to the 3D raster path and still needs in-game validation. CI verifies the builder GUI and generic runner compilation; it does not certify complete campaign gameplay.
