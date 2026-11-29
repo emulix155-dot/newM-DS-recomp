@@ -81,7 +81,14 @@ jobs:
               if (Test-Path $startupLog) { Get-Content $startupLog }
               throw "GUI executable is still running but did not expose a top-level window."
             }
-            Write-Host "GUI startup OK. PID=$($process.Id); HWND=$($process.MainWindowHandle)"
+            $expectedTitle = "New Super Mario Bros. DS — Remastered Builder"
+            if ($process.MainWindowTitle -ne $expectedTitle) {
+              if (Test-Path $stdout) { Get-Content $stdout }
+              if (Test-Path $stderr) { Get-Content $stderr }
+              if (Test-Path $startupLog) { Get-Content $startupLog }
+              throw "Expected builder window '$expectedTitle' but got '$($process.MainWindowTitle)'."
+            }
+            Write-Host "Builder window startup OK. PID=$($process.Id); HWND=$($process.MainWindowHandle); title=$($process.MainWindowTitle)"
           }
           finally {
             if (-not $process.HasExited) {
