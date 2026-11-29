@@ -278,6 +278,8 @@ This directory contains your local ROM copy. Do not redistribute it.
     }
 }
 
+Write-BuildLog("@@NSMB_PROGRESS|100|Build complete")
+Write-BuildLog("BUILD COMPLETE: $outputPath")
 Write-Host ""; Write-Host "BUILD COMPLETE: $outputPath" -ForegroundColor Green
 Write-Host "The output folder includes your ROM copy; do not redistribute it."
 if (-not $NoLaunch) { Start-Process -FilePath (Join-Path $outputPath "New Super Mario Bros DS Decomp.exe") -WorkingDirectory $outputPath }
