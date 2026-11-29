@@ -1,0 +1,178 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$RomPath,
+    [string]$BuildRoot = "build-remastered",
+    [string]$OutputDirectory = "dist/NSMB-DS-Remastered",
+    [switch]$NoLaunch
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+function Step([string]$Message) { Write-Host ""; Write-Host "==> $Message" -ForegroundColor Cyan }
+function Run([string]$Exe, [string[]]$Args) {
+    Write-Host ("[{0}] {1}" -f (Split-Path -Leaf $Exe), ($Args -join " ")) -ForegroundColor DarkGray
+    & $Exe @Args
+    if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE): $Exe" }
+}
+function Need([string]$Name) {
+    $c = Get-Command $Name -ErrorAction SilentlyContinue
+    if (-not $c) { throw "Required command '$Name' is missing from PATH." }
+    return $c.Source
+}
+function MsysRoot {
+    $candidates = @()
+    if ($env:MSYS2_ROOT) { $candidates += $env:MSYS2_ROOT }
+    $candidates += @("C:\msys64", "C:\tools\msys64", "$env:USERPROFILE\msys64")
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path (Join-Path $candidate "mingw64\bin\g++.exe"))) {
+            return (Resolve-Path $candidate).Path
+        }
+    }
+    throw "MSYS2 MinGW64 not found. Install MSYS2 and: pacman -S --needed mingw-w64-x86_64-toolchain mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL3"
+}
+
+$root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$rom = (Resolve-Path -LiteralPath $RomPath).Path
+$item = Get-Item -LiteralPath $rom
+if ($item.Length -ne 33554432) { throw "ROM size must be exactly 33,554,432 bytes." }
+
+Step "Verify exact USA A2DE revision 0 ROM"
+$sha1 = (Get-FileHash -LiteralPath $rom -Algorithm SHA1).Hash.ToLowerInvariant()
+$sha256 = (Get-FileHash -LiteralPath $rom -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($sha1 -ne "a22713711b5cd58dfbafc9688dadea66c59888ce") { throw "Unsupported ROM SHA-1: $sha1" }
+if ($sha256 -ne "9f67fef1b4c73e966767f6153431ada3751dc1b0da2c70f386c14a5e3017f354") { throw "Unsupported ROM SHA-256: $sha256" }
+$stream = [IO.File]::OpenRead($rom)
+try {
+    [void]$stream.Seek(0x0C, [IO.SeekOrigin]::Begin)
+    $codeBytes = New-Object byte[] 4
+    if ($stream.Read($codeBytes, 0, 4) -ne 4) { throw "Could not read ROM header." }
+    $code = [Text.Encoding]::ASCII.GetString($codeBytes)
+    [void]$stream.Seek(0x1E, [IO.SeekOrigin]::Begin)
+    $revision = $stream.ReadByte()
+} finally { $stream.Dispose() }
+if ($code -ne "A2DE" -or $revision -ne 0) { throw "ROM header mismatch: expected A2DE revision 0." }
+Write-Host "Verified $code revision $revision ($sha1)" -ForegroundColor Green
+
+Step "Resolve Windows build toolchain"
+$msys = MsysRoot
+$bin = Join-Path $msys "mingw64\bin"
+$env:PATH = "$bin;$env:PATH"
+$env:CMAKE_PREFIX_PATH = Join-Path $msys "mingw64"
+$cmake = Need "cmake.exe"
+$null = Need "ninja.exe"
+$null = Need "gcc.exe"
+$null = Need "g++.exe"
+$pythonCmd = Get-Command "python.exe" -ErrorAction SilentlyContinue
+if (-not $pythonCmd) { $pythonCmd = Get-Command "py.exe" -ErrorAction SilentlyContinue }
+if (-not $pythonCmd) { throw "Python 3.11+ is required; install 64-bit Python and add it to PATH." }
+$python = $pythonCmd.Source
+$pythonVersion = & $python -c "import sys; print('%d.%d' % sys.version_info[:2])"
+if ($LASTEXITCODE -ne 0) { throw "Python could not start." }
+$parts = $pythonVersion.Trim().Split('.')
+if ([int]$parts[0] -lt 3 -or ([int]$parts[0] -eq 3 -and [int]$parts[1] -lt 11)) { throw "Python 3.11+ required; found $pythonVersion." }
+& $python -c "import ndspy" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Installing ndspy into the selected Python environment..."
+    Run $python @("-m", "pip", "install", "--user", "ndspy")
+}
+$required = @(
+    "ndsrecomp\external\arm-recomp-core\cmake\ArmRecompCore.cmake",
+    "ndsrecomp\runner\vendor\melonds\GPU3D.cpp",
+    "ndsrecomp\vendor\freebios\freebios_images.cpp",
+    "third_party\recomp-ui\recomp_ui.cmake"
+)
+foreach ($relative in $required) {
+    if (-not (Test-Path (Join-Path $root $relative))) { throw "Incomplete source checkout; missing $relative. Clone with --recurse-submodules." }
+}
+if (-not (Test-Path (Join-Path $msys "mingw64\lib\cmake\SDL3\SDL3Config.cmake"))) {
+    throw "SDL3 development package not found. Install mingw-w64-x86_64-SDL3 in MSYS2."
+}
+$buildRootPath = if ([IO.Path]::IsPathRooted($BuildRoot)) { $BuildRoot } else { Join-Path $root $BuildRoot }
+$outputPath = if ([IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory } else { Join-Path $root $OutputDirectory }
+$generatorBuild = Join-Path $buildRootPath "generator"
+$runnerBuild = Join-Path $buildRootPath "runner"
+$launcherBuild = Join-Path $buildRootPath "launcher"
+$banks = Join-Path $root "generated\recomp"
+$parallel = "$([Environment]::ProcessorCount)"
+
+Push-Location $root
+try {
+    Step "Configure NSMB ARM9/ARM7 recompilation"
+    Run $cmake @("-S", $root, "-B", $generatorBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DNSMB_ROM=$rom", "-DNSMB_COALESCE_FALLTHROUGHS=OFF", "-DNSMB_BUILD_LAUNCHER=OFF")
+    Step "Extract ROM and generate static C banks"
+    Run $cmake @("--build", $generatorBuild, "--target", "nsmb_generate_banks", "--parallel", $parallel)
+    if (-not (Test-Path (Join-Path $banks "nsmb_arm9_dispatch.c"))) { throw "The ARM9 static dispatch table was not generated." }
+
+    Step "Configure native Nintendo DS runner"
+    Run $cmake @("-S", (Join-Path $root "ndsrecomp\runner"), "-B", $runnerBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DNDS_BOOTSTRAP_FIRMWARE=ON", "-DNDS_TITLE_BANK_DIR=$banks", "-DNDS_TITLE_ROM_SHA1=$sha1", "-DNDS_APPLICATION_NAME=New Super Mario Bros DS Decomp", "-DNDS_RUNNER_OUTPUT_NAME=New Super Mario Bros DS Decomp Runner", "-DNDS_SDL_BACKEND=SDL3", "-DNDS_ENABLE_COMPUTE_RENDERER=ON")
+    Step "Build native runner and resolution tests"
+    Run $cmake @("--build", $runnerBuild, "--target", "frontend_config_test", "nds_runner", "--parallel", $parallel)
+    $ctest = Need "ctest.exe"
+    Run $ctest @("--test-dir", $runnerBuild, "-R", "^frontend_config_test$", "--output-on-failure")
+
+    Step "Build Windows launcher"
+    Run $cmake @("-S", $root, "-B", $launcherBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DNSMB_ROM=$rom", "-DNSMB_COALESCE_FALLTHROUGHS=OFF", "-DNSMB_BUILD_LAUNCHER=ON")
+    Run $cmake @("--build", $launcherBuild, "--target", "nsmb_launcher", "--parallel", $parallel)
+
+    Step "Stage local game folder"
+    if (Test-Path $outputPath) { throw "Output folder already exists: $outputPath. Remove it or choose another -OutputDirectory." }
+    New-Item -ItemType Directory -Path $outputPath -Force | Out-Null
+    $launcherExe = Join-Path $launcherBuild "New Super Mario Bros DS Decomp.exe"
+    $runnerExe = Join-Path $runnerBuild "New Super Mario Bros DS Decomp Runner.exe"
+    foreach ($file in @($launcherExe, $runnerExe)) {
+        if (-not (Test-Path $file)) { throw "Expected executable missing: $file" }
+        Copy-Item -LiteralPath $file -Destination $outputPath
+    }
+    Copy-Item -LiteralPath (Join-Path $root "game.toml") -Destination $outputPath
+    Copy-Item -LiteralPath $rom -Destination (Join-Path $outputPath "New Super Mario Bros. (USA).nds")
+    $assets = Join-Path $launcherBuild "assets"
+    if (Test-Path $assets) { Copy-Item -LiteralPath $assets -Destination $outputPath -Recurse -Force }
+    $boxart = Join-Path $launcherBuild "boxart.tga"
+    if (Test-Path $boxart) { Copy-Item -LiteralPath $boxart -Destination $outputPath -Force }
+
+    $manifest = [ordered]@{
+        product = "NSMB DS Remastered"
+        version = "0.2.0-alpha"
+        built_utc = [DateTime]::UtcNow.ToString("o")
+        rom = [ordered]@{ game_code = "A2DE"; revision = 0; sha1 = $sha1; sha256 = $sha256; size_bytes = $item.Length }
+        rendering = [ordered]@{ internal_resolution = 8; scope = "3D raster only"; backend = "OpenGL 4.3 compute; driver buffer limits checked at startup" }
+        status = "experimental native static recompilation; single-screen mode and Wii character replacement are not implemented"
+        note = "Contains the user's ROM copy. Do not upload or redistribute the output folder."
+    }
+    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $outputPath "build-manifest.json") -Encoding UTF8
+    @"
+NSMB DS REMASTERED — EXPERIMENTAL LOCAL BUILD
+
+ROM: USA A2DE revision 0
+SHA-1: $sha1
+SHA-256: $sha256
+3D internal resolution target: 8x
+
+Launch: New Super Mario Bros DS Decomp.exe
+
+The 8x setting applies to the native 3D raster only. This build does not yet implement the requested single-screen presentation or the New Super Mario Bros. Wii character replacement.
+
+This directory contains your local ROM copy. Do not redistribute it.
+"@ | Set-Content -LiteralPath (Join-Path $outputPath "BUILD-INFO.txt") -Encoding UTF8
+    Step "Collect MinGW runtime DLLs"
+    $objdump = Need "objdump.exe"
+    foreach ($exe in @($launcherExe, $runnerExe)) {
+        $lines = & $objdump -p $exe 2>$null
+        if ($LASTEXITCODE -ne 0) { throw "objdump failed for $exe" }
+        foreach ($line in $lines) {
+            if ($line -match 'DLL Name:\s*(.+)$') {
+                $dll = $Matches[1].Trim()
+                if ($dll -match '^(api-ms-win-|ext-ms-win-|KERNEL32|USER32|ADVAPI32|SHELL32|GDI32|OLE32|OLEAUT32|COMDLG32|COMCTL32|WS2_32|IPHLPAPI|CRYPT32|BCRYPT|NTDLL|RPCRT4|SHLWAPI|SETUPAPI|WINMM|IMM32|VERSION|DWMAPI|POWRPROF)\.DLL$') { continue }
+                $source = Join-Path $bin $dll
+                $dest = Join-Path $outputPath $dll
+                if ((Test-Path $source) -and -not (Test-Path $dest)) { Copy-Item -LiteralPath $source -Destination $dest }
+            }
+        }
+    }
+} finally {
+    Pop-Location
+}
+
+Write-Host ""; Write-Host "BUILD COMPLETE: $outputPath" -ForegroundColor Green
+Write-Host "The output folder includes your ROM copy; do not redistribute it."
+if (-not $NoLaunch) { Start-Process -FilePath (Join-Path $outputPath "New Super Mario Bros DS Decomp.exe") -WorkingDirectory $outputPath }
