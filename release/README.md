@@ -1,23 +1,20 @@
-# NSMB DS Remastered — Unified Windows EXE
+# NSMB DS Remastered — Windows GUI Builder
 
-Version: 0.3.0-alpha
+The user-facing program is `release/NSMB-DS-Remastered.exe`, a native Windows graphical application.
 
-The single user-facing executable is `release/NSMB-DS-Remastered.exe`.
+## Builder window
 
-## First launch
+- Browse for or drag and drop a clean USA A2DE revision 0 ROM.
+- Select **Build** to verify the image and start the local native build.
+- Build output, elapsed time, and errors appear in the window; no terminal window is shown.
+- Select **Play** when the native game launcher has been produced.
+- On later launches, the same executable detects `release/game_data/` and enables Play.
 
-Place the EXE in the `release/` directory of a complete checkout of this repository (including recursive submodules). Launch it and provide a clean personal New Super Mario Bros. DS USA A2DE revision 0 ROM, or drag the `.nds` file onto the EXE.
+## Important prerequisites
 
-The EXE verifies the ROM and starts `tools/build_windows.ps1`. The native output is staged in `release/game_data/`. On later launches, run the same EXE without arguments; it detects the staged game and launches it.
+This executable is the graphical frontend; it is not a fully self-contained offline build environment. It must be placed in the `release/` directory of a complete source checkout with recursive submodules. The build script also requires Windows x64, PowerShell, MSYS2 UCRT64 with GCC/CMake/Ninja/SDL3, and Python 3.11+ with `ndspy`.
 
-## Build prerequisites
-
-- Windows x64 and PowerShell
-- Complete repository checkout with submodules
-- MSYS2 UCRT64 with GCC, CMake, Ninja and SDL3
-- Python 3.11+ with `ndspy`
-
-The EXE contains the combined launcher/builder control logic. It does **not** embed the repository sources, compiler toolchain, title-specific static code banks, or the user's copyrighted ROM. Those are needed to produce the local native game data on first launch.
+The current release pipeline compiles and tests the GUI executable and the generic native runner. It does not compile the title-specific game data, because that requires the user's local ROM and a complete Windows build toolchain. The native game must be built locally from the user's own clean ROM.
 
 ## Accepted ROM
 
@@ -28,6 +25,6 @@ The EXE contains the combined launcher/builder control logic. It does **not** em
 
 ## Current limitations
 
-This remains an experimental recompilation. The requested New Super Mario Bros. Wii character/model replacement is not implemented. The configured 8x option applies to the 3D raster path and still requires in-game validation. The CI runner compile does not constitute a successful build or gameplay test of the full title-specific ROM.
+This remains an experimental recompilation. New Super Mario Bros. Wii character/model replacement is not implemented. The configured 8x option applies to the 3D raster path and still needs in-game validation. CI runner compilation is not a claim that the complete game has been built or validated.
 
-Never upload or redistribute the ROM or the generated local `game_data/` folder.
+Never upload or redistribute the ROM or the locally generated `release/game_data/` folder.
