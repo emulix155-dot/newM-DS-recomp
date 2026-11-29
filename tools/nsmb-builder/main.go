@@ -136,14 +136,14 @@ func getROMArgument(args []string) (string, error) {
 		return "", fmt.Errorf("expected one ROM path, received %d arguments", len(args))
 	}
 	if len(args) == 1 {
-		return strings.Trim(args[0], "\\"'"), nil
+		return strings.Trim(args[0], "\"'"), nil
 	}
 	fmt.Print("Path to your clean New Super Mario Bros. DS USA ROM (.nds): ")
 	value, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && strings.TrimSpace(value) == "" {
 		return "", fmt.Errorf("no ROM path supplied: %w", err)
 	}
-	value = strings.Trim(strings.TrimSpace(value), "\\"'")
+	value = strings.Trim(strings.TrimSpace(value), "\"'")
 	if value == "" {
 		return "", errors.New("empty ROM path")
 	}
