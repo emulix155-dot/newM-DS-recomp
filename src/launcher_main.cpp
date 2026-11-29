@@ -194,6 +194,7 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
         L" --adaptive-widescreen " +
         (adaptive ? L"top" : L"none") +
         L" --supersampling " + std::to_wstring(supersampling) +
+        L" --internal-resolution " + std::to_wstring(internal_resolution) +
         L" --antialiasing " + std::to_wstring(antialiasing) +
         L" --startup-mode automatic";
     if (lock_60fps)
@@ -337,6 +338,7 @@ int main(int argc, char** argv) {
     settings.volume = 100;
     settings.player_src[0] = 2;
     settings.supersampling = 1;
+    settings.internal_resolution = 8;
     settings.antialiasing = 0;
     settings.display_layout = 4;
     settings.renderer = 0;
@@ -385,6 +387,8 @@ int main(int argc, char** argv) {
     game.num_known_sha1 = std::size(sha1);
     game.lock_device = 0;
     game.hide_rebind = 0;
+    game.boxart_path = "img/boxart.tga";
+    game.has_internal_resolution = 1;
     game.display_layout_labels = display_layouts;
     game.num_display_layouts = std::size(display_layouts);
     game.has_renderer = 1;
@@ -420,6 +424,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "[launcher] launching native runner\n");
     return launch_runner(exe_dir, selected_rom, settings.display_layout,
                          mod_state.adaptive_widescreen,
-                         settings.supersampling, settings.antialiasing,
-                         settings.renderer, mod_state.lock_60fps) ? 0 : 1;
+                         settings.supersampling, settings.internal_resolution,
+                         settings.antialiasing, settings.renderer,
+                         mod_state.lock_60fps) ? 0 : 1;
 }
