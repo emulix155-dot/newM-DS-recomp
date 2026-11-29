@@ -136,7 +136,7 @@ try {
         built_utc = [DateTime]::UtcNow.ToString("o")
         rom = [ordered]@{ game_code = "A2DE"; revision = 0; sha1 = $sha1; sha256 = $sha256; size_bytes = $item.Length }
         rendering = [ordered]@{ internal_resolution = 8; scope = "3D raster only"; backend = "OpenGL 4.3 compute; driver buffer limits checked at startup" }
-        status = "experimental native static recompilation; single-screen mode and Wii character replacement are not implemented"
+        status = "experimental native static recompilation; top-only layout is available; Wii character replacement is not implemented"
         note = "Contains the user's ROM copy. Do not upload or redistribute the output folder."
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $outputPath "build-manifest.json") -Encoding UTF8
@@ -150,7 +150,7 @@ SHA-256: $sha256
 
 Launch: New Super Mario Bros DS Decomp.exe
 
-The 8x setting applies to the native 3D raster only. This build does not yet implement the requested single-screen presentation or the New Super Mario Bros. Wii character replacement.
+The top screen is displayed on its own. Mouse clicks on the visible screen are mapped to the virtual DS touchscreen for menus. The 8x setting applies to the native 3D raster only. The New Super Mario Bros. Wii character replacement is not implemented yet.
 
 This directory contains your local ROM copy. Do not redistribute it.
 "@ | Set-Content -LiteralPath (Join-Path $outputPath "BUILD-INFO.txt") -Encoding UTF8
