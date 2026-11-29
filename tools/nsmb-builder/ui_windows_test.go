@@ -20,7 +20,7 @@ func TestTailBuildLogStreamsProgressAndOutput(t *testing.T) {
 	finished := make(chan struct{})
 	go tailBuildLog(state, path, stop, finished)
 
-	content := "@@NSMB_PROGRESS|35|Generate static C banks\\r\\n[20:15:00] [ninja] [1/15] Preparing ARM9\\r\\n"
+	content := "@@NSMB_PROGRESS|35|Generate static C banks\r\n[20:15:00] [ninja] [1/15] Preparing ARM9\r\n"
 	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 		t.Fatal(err)
 	}
