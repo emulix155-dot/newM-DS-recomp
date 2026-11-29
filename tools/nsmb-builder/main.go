@@ -224,6 +224,62 @@ func findRepositoryRoot(start string) (string, error) {
 	return "", errors.New("source tree not found (expected CMakeLists.txt, tools/build_windows.ps1, and ndsrecomp/runner/CMakeLists.txt in a parent directory)")
 }
 
+// findSourceAndSupport resolves either a normal source checkout or the
+// relocatable Support/source layout shipped in the Windows release package.
+func findSourceAndSupport(executableDir string) (string, string, error) {
+	root, err := findRepositoryRoot(executableDir)
+	if err == nil {
+		support := filepath.Join(executableDir, "Support")
+		if info, statErr := os.Stat(support); statErr == nil && info.IsDir() {
+			return root, support, nil
+		}
+		return root, "", nil
+	}
+	support := filepath.Join(executableDir, "Support")
+	root, bundledErr := findRepositoryRoot(filepath.Join(support, "source"))
+	if bundledErr == nil {
+		return root, support, nil
+	}
+	return "", "", fmt.Errorf("source checkout not found; expected a complete checkout beside the executable or Support\\source (%v)", err)
+}
+
+// builderEnvironment activates toolchain and Python copies bundled under Support.
+// Existing user PATH entries remain available as fallbacks.
+func builderEnvironment(base []string, supportDir string) []string {
+	if supportDir == "" {
+		return base
+	}
+	msysRoot := filepath.Join(supportDir, "msys64")
+	pythonRoot := filepath.Join(supportDir, "python")
+	ucrtBin := filepath.Join(msysRoot, "ucrt64", "bin")
+	msysBin := filepath.Join(msysRoot, "usr", "bin")
+	oldPath := ""
+	for _, entry := range base {
+		name, value, ok := strings.Cut(entry, "=")
+		if ok && strings.EqualFold(name, "PATH") {
+			oldPath = value
+			break
+		}
+	}
+	path := strings.Join([]string{pythonRoot, ucrtBin, msysBin, oldPath}, string(os.PathListSeparator))
+	base = setEnvironmentValue(base, "MSYS2_ROOT", msysRoot)
+	base = setEnvironmentValue(base, "PYTHONHOME", pythonRoot)
+	base = setEnvironmentValue(base, "PATH", path)
+	return base
+}
+
+func setEnvironmentValue(env []string, key, value string) []string {
+	result := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		name, _, ok := strings.Cut(entry, "=")
+		if ok && strings.EqualFold(name, key) {
+			continue
+		}
+		result = append(result, entry)
+	}
+	return append(result, key+"="+value)
+}
+
 func findInstalledGame(exePath string) (string, string) {
 	exeDir := filepath.Dir(exePath)
 	candidates := []string{
