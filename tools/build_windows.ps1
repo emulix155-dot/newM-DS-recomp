@@ -282,8 +282,12 @@ This directory contains your local ROM copy. Do not redistribute it.
         $lines = & $objdump -p $current 2>$null
         if ($LASTEXITCODE -ne 0) { throw "objdump failed for $current" }
         foreach ($line in $lines) {
-            if (-not $line.StartsWith("DLL Name:", [StringComparison]::OrdinalIgnoreCase)) { continue }
-            $dll = $line.Substring("DLL Name:".Length).Trim()
+            # GNU objdump indents its "DLL Name:" records. Trim whitespace before
+            # matching, otherwise every import is silently skipped and the
+            # packaged game misses transitive DLLs such as libiconv-2.dll.
+            $normalizedLine = ([string]$line).Trim()
+            if (-not $normalizedLine.StartsWith("DLL Name:", [StringComparison]::OrdinalIgnoreCase)) { continue }
+            $dll = $normalizedLine.Substring("DLL Name:".Length).Trim()
             $dllUpper = $dll.ToUpperInvariant()
             if ($dllUpper.StartsWith("API-MS-WIN-") -or
                 $dllUpper.StartsWith("EXT-MS-WIN-") -or
