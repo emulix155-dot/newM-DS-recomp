@@ -16,6 +16,8 @@ on:
     branches: [remastered]
     paths:
       - "tools/nsmb-builder/**"
+      - "src/**"
+      - "third_party/recomp-ui/**"
       - "tools/build_windows.ps1"
       - "ndsrecomp/**"
       - "CMakeLists.txt"
@@ -325,4 +327,18 @@ jobs:
         shell: msys2 {0}
         run: |
           cmake --build build/ci-runner --target nds_runner frontend_config_test --parallel 4
-          ctest --test-dir build/ci-runner -R '^frontend_config_test$' --output-on-failure
+          ctest --test-dir build/ci-runner -R '^frontend_config_test
+ --output-on-failure
+
+      - name: Configure NSMB recomp-ui launcher
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build/ci-launcher -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$MINGW_PREFIX" \
+            -DNSMB_BUILD_LAUNCHER=ON \
+            -DNSMB_ROM="$PWD/ci-placeholder.nds"
+      - name: Compile NSMB recomp-ui launcher
+        shell: msys2 {0}
+        run: |
+          cmake --build build/ci-launcher --target nsmb_launcher --parallel 4
