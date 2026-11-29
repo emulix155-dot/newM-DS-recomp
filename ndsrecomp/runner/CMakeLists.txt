@@ -23,6 +23,13 @@ arm_recomp_core_include_dirs(NDS_ARM_RECOMP_INCLUDE_DIRS armv4t)
 option(NDS_BOOTSTRAP_FIRMWARE
     "Build with BIOS banks only so guest-produced firmware RAM can be captured"
     OFF)
+option(NDS_FREEBIOS_ONLY
+    "Build only the embedded FreeBIOS path; no retail BIOS dumps or banks are required"
+    OFF)
+if(NDS_FREEBIOS_ONLY AND NOT NDS_BOOTSTRAP_FIRMWARE)
+    message(FATAL_ERROR
+        "NDS_FREEBIOS_ONLY requires NDS_BOOTSTRAP_FIRMWARE=ON")
+endif()
 option(NDS_ENABLE_COMPUTE_RENDERER
     "Build the preferred melonDS OpenGL 4.3 compute renderer"
     ON)
@@ -154,11 +161,20 @@ if(TITLE_GROUP_COUNT GREATER 0)
     endforeach()
     set(TITLE_BANK_SOURCES ${TITLE_BANK_BODIES} ${TITLE_BANK_DISPATCH})
 endif()
+# A FreeBIOS-only runner never registers retail BIOS banks. Keeping those
+# translation units out of the target lets the no-dump workflow build from
+# the checked-in BSD-2-Clause FreeBIOS submodule without proprietary BIOS files.
+set(NDS_RETAIL_BIOS_BANK_SOURCES)
+if(NOT NDS_FREEBIOS_ONLY)
+    list(APPEND NDS_RETAIL_BIOS_BANK_SOURCES
+        ${GEN}/arm9_bios.c
+        ${GEN}/arm9_bios_dispatch.c
+        ${GEN}/arm7_bios.c
+        ${GEN}/arm7_bios_dispatch.c)
+endif()
+
 add_library(nds_banks STATIC
-    ${GEN}/arm9_bios.c
-    ${GEN}/arm9_bios_dispatch.c
-    ${GEN}/arm7_bios.c
-    ${GEN}/arm7_bios_dispatch.c
+    ${NDS_RETAIL_BIOS_BANK_SOURCES}
     ${GEN}/freebios_arm9.c
     ${GEN}/freebios_arm9_dispatch.c
     ${GEN}/freebios_arm7.c
@@ -175,8 +191,7 @@ target_include_directories(nds_banks PRIVATE
     ${NDS_SM64DS_BANK_DIR}
     ${TITLE_GROUP_DIRS})
 set_source_files_properties(
-    ${GEN}/arm9_bios.c ${GEN}/arm9_bios_dispatch.c
-    ${GEN}/arm7_bios.c ${GEN}/arm7_bios_dispatch.c
+    ${NDS_RETAIL_BIOS_BANK_SOURCES}
     ${GEN}/freebios_arm9.c ${GEN}/freebios_arm9_dispatch.c
     ${GEN}/freebios_arm7.c ${GEN}/freebios_arm7_dispatch.c
     ${FW_BANK_BODIES}
@@ -199,10 +214,16 @@ endif()
 # Every immutable bank is CPU-specific even though both use one runtime ABI.
 # Tell the C compiler which core owns each source so it can fold the emitted
 # timing selection without changing generated C or the two-CPU scheduler.
-set(ARM9_BANK_SOURCES ${GEN}/arm9_bios.c ${GEN}/arm9_bios_dispatch.c
+set(ARM9_BANK_SOURCES
     ${GEN}/freebios_arm9.c ${GEN}/freebios_arm9_dispatch.c)
-set(ARM7_BANK_SOURCES ${GEN}/arm7_bios.c ${GEN}/arm7_bios_dispatch.c
+set(ARM7_BANK_SOURCES
     ${GEN}/freebios_arm7.c ${GEN}/freebios_arm7_dispatch.c)
+if(NOT NDS_FREEBIOS_ONLY)
+    list(APPEND ARM9_BANK_SOURCES
+        ${GEN}/arm9_bios.c ${GEN}/arm9_bios_dispatch.c)
+    list(APPEND ARM7_BANK_SOURCES
+        ${GEN}/arm7_bios.c ${GEN}/arm7_bios_dispatch.c)
+endif()
 set(SM64DS_ARM9_BANK_SOURCES)
 set(SM64DS_HLE_PROFILE_SOURCES)
 foreach(src IN LISTS FW_BANK_BODIES FW_BANK_DISPATCH)
