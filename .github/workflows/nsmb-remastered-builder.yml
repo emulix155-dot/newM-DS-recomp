@@ -350,6 +350,15 @@ jobs:
           cmake --build build/ci-runner --target nds_runner frontend_config_test --parallel 4
           ctest --test-dir build/ci-runner --output-on-failure -R frontend_config_test
 
+      - name: Download correct NSMB DS box art
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path assets -Force | Out-Null
+          Invoke-WebRequest -Uri "https://images.launchbox-app.com/a08e82a1-34b7-455e-bdb5-277a28a05cfc.png" -OutFile "assets/boxart_nsmb_us.png"
+          $png = [IO.File]::ReadAllBytes("assets/boxart_nsmb_us.png")
+          if ($png.Length -lt 50000 -or $png[0] -ne 0x89 -or $png[1] -ne 0x50 -or $png[2] -ne 0x4E -or $png[3] -ne 0x47) {
+            throw "Downloaded NSMB DS box art is not a valid PNG."
+          }
       - name: Configure NSMB recomp-ui launcher
         shell: msys2 {0}
         run: |
