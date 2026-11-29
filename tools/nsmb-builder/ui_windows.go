@@ -172,6 +172,7 @@ var (
 	comdlg32 = syscall.NewLazyDLL("comdlg32.dll")
 	shell32  = syscall.NewLazyDLL("shell32.dll")
 	comctl32 = syscall.NewLazyDLL("comctl32.dll")
+	gdi32 = syscall.NewLazyDLL("gdi32.dll")
 
 	procRegisterClassExW = user32.NewProc("RegisterClassExW")
 	procCreateWindowExW = user32.NewProc("CreateWindowExW")
@@ -190,7 +191,7 @@ var (
 	procSendMessageW = user32.NewProc("SendMessageW")
 	procEnableWindow = user32.NewProc("EnableWindow")
 	procDestroyWindow = user32.NewProc("DestroyWindow")
-	procGetStockObject = user32.NewProc("GetStockObject")
+	procGetStockObject = gdi32.NewProc("GetStockObject")
 	procLoadCursorW = user32.NewProc("LoadCursorW")
 	procMessageBoxW = user32.NewProc("MessageBoxW")
 	procGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
