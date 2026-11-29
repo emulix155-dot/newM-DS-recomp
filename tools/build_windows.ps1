@@ -103,8 +103,30 @@ try {
     Run $cmake @("--build", $generatorBuild, "--target", "nsmb_generate_banks", "--parallel", $parallel)
     if (-not (Test-Path (Join-Path $banks "nsmb_arm9_dispatch.c"))) { throw "The ARM9 static dispatch table was not generated." }
 
+    Step "Generate the embedded FreeBIOS static code banks"
+    $recompilerCandidates = @(Get-ChildItem -LiteralPath $generatorBuild -Filter "nds_recompile.exe" -Recurse -File)
+    if ($recompilerCandidates.Count -eq 0) { throw "nds_recompile.exe was not produced by the NSMB generator build." }
+    $recompiler = $recompilerCandidates[0].FullName
+    $ndsGenerated = Join-Path $root "ndsrecomp\generated"
+    $freebios = Join-Path $root "ndsrecomp\third_party\freebios"
+    $freebiosJobs = @(
+        @{ Config = "freebios9.toml"; Image = "drastic_bios_arm9.bin"; Bank = "freebios_arm9" },
+        @{ Config = "freebios7.toml"; Image = "drastic_bios_arm7.bin"; Bank = "freebios_arm7" }
+    )
+    foreach ($job in $freebiosJobs) {
+        $config = Join-Path $root ("ndsrecomp\bios\" + $job.Config)
+        $image = Join-Path $freebios $job.Image
+        if (-not (Test-Path $config) -or -not (Test-Path $image)) {
+            throw "FreeBIOS static bank input missing: $config or $image. Clone with --recurse-submodules."
+        }
+        Run $recompiler @("--config", $config, "--bin", $image, "--out", $ndsGenerated, "--bank", $job.Bank, "--shards", "1")
+    }
+    foreach ($requiredBank in @("freebios_arm9_dispatch.c", "freebios_arm7_dispatch.c")) {
+        if (-not (Test-Path (Join-Path $ndsGenerated $requiredBank))) { throw "FreeBIOS bank output missing: $requiredBank" }
+    }
+
     Step "Configure native Nintendo DS runner"
-    Run $cmake @("-S", (Join-Path $root "ndsrecomp\runner"), "-B", $runnerBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DNDS_BOOTSTRAP_FIRMWARE=ON", "-DNDS_TITLE_BANK_DIR=$banks", "-DNDS_TITLE_ROM_SHA1=$sha1", "-DNDS_APPLICATION_NAME=New Super Mario Bros DS Decomp", "-DNDS_RUNNER_OUTPUT_NAME=New Super Mario Bros DS Decomp Runner", "-DNDS_SDL_BACKEND=SDL3", "-DNDS_ENABLE_COMPUTE_RENDERER=ON")
+    Run $cmake @("-S", (Join-Path $root "ndsrecomp\runner"), "-B", $runnerBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DNDS_BOOTSTRAP_FIRMWARE=ON", "-DNDS_FREEBIOS_ONLY=ON", "-DNDS_TITLE_BANK_DIR=$banks", "-DNDS_TITLE_ROM_SHA1=$sha1", "-DNDS_APPLICATION_NAME=New Super Mario Bros DS Decomp", "-DNDS_RUNNER_OUTPUT_NAME=New Super Mario Bros DS Decomp Runner", "-DNDS_SDL_BACKEND=SDL3", "-DNDS_ENABLE_COMPUTE_RENDERER=ON")
     Step "Build native runner and resolution tests"
     Run $cmake @("--build", $runnerBuild, "--target", "frontend_config_test", "nds_runner", "--parallel", $parallel)
     $ctest = Need "ctest.exe"
