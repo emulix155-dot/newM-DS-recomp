@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-var appVersion = "0.2.0-alpha"
+var appVersion = "0.3.0-alpha"
 
 const (
 	expectedROMSize  = int64(33_554_432)
@@ -22,24 +22,39 @@ const (
 	expectedRevision = byte(0)
 	expectedSHA1     = "a22713711b5cd58dfbafc9688dadea66c59888ce"
 	expectedSHA256   = "9f67fef1b4c73e966767f6153431ada3751dc1b0da2c70f386c14a5e3017f354"
+	gameLauncherName = "New Super Mario Bros DS Decomp.exe"
 )
 
 func main() {
-	verifyOnly := flag.Bool("verify-only", false, "validate the ROM and exit without building")
-	noLaunch := flag.Bool("no-launch", false, "build the game but do not start the launcher afterwards")
+	verifyOnly := flag.Bool("verify-only", false, "validate a ROM and exit without building")
+	noLaunch := flag.Bool("no-launch", false, "build the game but do not start it afterwards")
+	outputDir := flag.String("output", "", "game data output directory (default: <repository>/release/game_data)")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "NSMB DS Remastered Builder %s\n\n", appVersion)
-		fmt.Fprintln(flag.CommandLine.Output(), "Usage:")
-		fmt.Fprintln(flag.CommandLine.Output(), "  NSMB-DS-Remastered-Builder.exe <clean-USA-A2DE.nds>")
-		fmt.Fprintln(flag.CommandLine.Output(), "  NSMB-DS-Remastered-Builder.exe -verify-only <clean-USA-A2DE.nds>")
-		fmt.Fprintln(flag.CommandLine.Output(), "\nThe builder verifies your local ROM, generates the NSMB static code banks, builds the native Windows runner and launcher, and stages a local game folder. It does not upload or distribute the ROM.")
-		fmt.Fprintln(flag.CommandLine.Output(), "\nOptions:")
+		out := flag.CommandLine.Output()
+		fmt.Fprintf(out, "NSMB DS Remastered %s\n\n", appVersion)
+		fmt.Fprintln(out, "Unified launcher and builder")
+		fmt.Fprintln(out, "\nUsage:")
+		fmt.Fprintln(out, "  NSMB-DS-Remastered.exe                         # launch an existing local build")
+		fmt.Fprintln(out, "  NSMB-DS-Remastered.exe <clean-USA-A2DE.nds>    # build, then launch")
+		fmt.Fprintln(out, "  NSMB-DS-Remastered.exe -verify-only <rom.nds>  # verify a ROM")
+		fmt.Fprintln(out, "\nFirst launch: provide your own clean USA A2DE revision 0 ROM. The program builds the local game data, then launches it.")
+		fmt.Fprintln(out, "Later launches: run this same EXE without arguments to start the already-built game.")
+		fmt.Fprintln(out, "\nOptions:")
 		flag.PrintDefaults()
-		fmt.Fprintln(flag.CommandLine.Output(), "\nTip: drag and drop your .nds file onto this executable.")
+		fmt.Fprintln(out, "\nTip: drag and drop your .nds file onto this executable to build.")
 	}
 	flag.Parse()
 
-	romPath, err := getROMArgument(flag.Args())
+	args := flag.Args()
+	if len(args) == 0 && !*verifyOnly {
+		if gameExe, gameDir := findInstalledGame(mustExecutablePath()); gameExe != "" {
+			fmt.Printf("NSMB DS Remastered %s\nLaunching existing game data...\n", appVersion)
+			launchGame(gameExe, gameDir)
+			return
+		}
+	}
+
+	romPath, err := getROMArgument(args)
 	if err != nil {
 		fail("ROM input: %v", err)
 	}
@@ -48,7 +63,7 @@ func main() {
 		fail("invalid ROM path: %v", err)
 	}
 
-	fmt.Printf("NSMB DS Remastered Builder %s\n", appVersion)
+	fmt.Printf("NSMB DS Remastered %s\n", appVersion)
 	fmt.Printf("ROM: %s\n", romPath)
 	if err := verifyROM(romPath); err != nil {
 		fail("ROM validation failed: %v", err)
@@ -59,9 +74,10 @@ func main() {
 		return
 	}
 
-	repoRoot, err := findRepositoryRoot(filepath.Dir(mustExecutablePath()))
+	exePath := mustExecutablePath()
+	repoRoot, err := findRepositoryRoot(filepath.Dir(exePath))
 	if err != nil {
-		fail("%v", err)
+		fail("%v\n\nPlace this executable in the repository's release directory and keep the source checkout beside it.", err)
 	}
 	script := filepath.Join(repoRoot, "tools", "build_windows.ps1")
 	powershell, err := findPowerShell()
@@ -69,17 +85,28 @@ func main() {
 		fail("%v", err)
 	}
 
-	args := []string{
+	resolvedOutput := *outputDir
+	if resolvedOutput == "" {
+		resolvedOutput = filepath.Join(repoRoot, "release", "game_data")
+	} else if !filepath.IsAbs(resolvedOutput) {
+		resolvedOutput = filepath.Join(repoRoot, resolvedOutput)
+	}
+	if _, err := os.Stat(resolvedOutput); err == nil {
+		fail("game data already exists at %s. Run the EXE without arguments to launch it, or remove that folder before rebuilding.", resolvedOutput)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		fail("cannot inspect output directory %s: %v", resolvedOutput, err)
+	}
+
+	cmdArgs := []string{
 		"-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
 		"-File", script,
 		"-RomPath", romPath,
+		"-OutputDirectory", resolvedOutput,
+		"-NoLaunch",
 	}
-	if *noLaunch {
-		args = append(args, "-NoLaunch")
-	}
-
-	fmt.Println("\nStarting the native build pipeline...")
-	cmd := exec.Command(powershell, args...)
+	fmt.Println("\nStarting the local native build pipeline...")
+	fmt.Println("This build requires the repository source, MSYS2 UCRT64, CMake/Ninja, Python 3.11+, and ndspy.")
+	cmd := exec.Command(powershell, cmdArgs...)
 	cmd.Dir = repoRoot
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -91,6 +118,17 @@ func main() {
 		}
 		fail("could not start the build pipeline: %v", err)
 	}
+
+	if *noLaunch {
+		fmt.Printf("\nBuild complete. Game data: %s\n", resolvedOutput)
+		return
+	}
+	gameExe, gameDir := findGameInDirectory(resolvedOutput)
+	if gameExe == "" {
+		fail("build finished but the native game launcher was not found in %s", resolvedOutput)
+	}
+	fmt.Println("\nBuild complete. Launching the game...")
+	launchGame(gameExe, gameDir)
 }
 
 func getROMArgument(args []string) (string, error) {
@@ -98,14 +136,18 @@ func getROMArgument(args []string) (string, error) {
 		return "", fmt.Errorf("expected one ROM path, received %d arguments", len(args))
 	}
 	if len(args) == 1 {
-		return strings.Trim(args[0], "\"'"), nil
+		return strings.Trim(args[0], "\\"'"), nil
 	}
 	fmt.Print("Path to your clean New Super Mario Bros. DS USA ROM (.nds): ")
 	value, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && strings.TrimSpace(value) == "" {
 		return "", fmt.Errorf("no ROM path supplied: %w", err)
 	}
-	return strings.Trim(strings.TrimSpace(value), "\"'"), nil
+	value = strings.Trim(strings.TrimSpace(value), "\\"'")
+	if value == "" {
+		return "", errors.New("empty ROM path")
+	}
+	return value, nil
 }
 
 func verifyROM(path string) error {
@@ -122,7 +164,6 @@ func verifyROM(path string) error {
 	if !strings.EqualFold(filepath.Ext(path), ".nds") {
 		return errors.New("input file must use the .nds extension")
 	}
-
 	file, err := os.Open(path)
 	if err != nil {
 		return err
@@ -142,7 +183,6 @@ func verifyROM(path string) error {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-
 	sha1Hash := sha1.New()
 	sha256Hash := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(sha1Hash, sha256Hash), file); err != nil {
@@ -164,7 +204,7 @@ func findRepositoryRoot(start string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for depth := 0; depth < 8; depth++ {
+	for depth := 0; depth < 10; depth++ {
 		if fileExists(filepath.Join(current, "CMakeLists.txt")) &&
 			fileExists(filepath.Join(current, "tools", "build_windows.ps1")) &&
 			fileExists(filepath.Join(current, "ndsrecomp", "runner", "CMakeLists.txt")) {
@@ -176,7 +216,48 @@ func findRepositoryRoot(start string) (string, error) {
 		}
 		current = parent
 	}
-	return "", errors.New("source tree not found. Place this executable in the root of the full emulix155-dot/newM-DS-recomp checkout; the CMake, ndsrecomp, and tools directories must be beside it")
+	return "", errors.New("source tree not found (expected CMakeLists.txt, tools/build_windows.ps1, and ndsrecomp/runner/CMakeLists.txt in a parent directory)")
+}
+
+func findInstalledGame(exePath string) (string, string) {
+	exeDir := filepath.Dir(exePath)
+	candidates := []string{
+		filepath.Join(exeDir, "game_data"),
+		filepath.Join(exeDir, "release", "game_data"),
+		filepath.Join(filepath.Dir(exeDir), "release", "game_data"),
+	}
+	for _, dir := range candidates {
+		if gameExe, gameDir := findGameInDirectory(dir); gameExe != "" {
+			return gameExe, gameDir
+		}
+	}
+	return "", ""
+}
+
+func findGameInDirectory(dir string) (string, string) {
+	if dir == "" {
+		return "", ""
+	}
+	path := filepath.Join(dir, gameLauncherName)
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		return path, dir
+	}
+	return "", ""
+}
+
+func launchGame(path, workingDirectory string) {
+	cmd := exec.Command(path)
+	cmd.Dir = workingDirectory
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Stdin = os.Stdin
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			os.Exit(exitErr.ExitCode())
+		}
+		fail("could not launch native game: %v", err)
+	}
 }
 
 func findPowerShell() (string, error) {
@@ -202,6 +283,6 @@ func fileExists(path string) bool {
 }
 
 func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "\nBUILD ERROR: "+format+"\n", args...)
+	fmt.Fprintf(os.Stderr, "\nNSMB DS REMASTERED ERROR: "+format+"\n", args...)
 	os.Exit(1)
 }
