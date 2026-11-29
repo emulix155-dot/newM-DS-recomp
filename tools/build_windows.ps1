@@ -67,18 +67,32 @@ $cmake = Need "cmake.exe"
 $null = Need "ninja.exe"
 $null = Need "gcc.exe"
 $null = Need "g++.exe"
-$pythonCmd = Get-Command "python.exe" -ErrorAction SilentlyContinue
-if (-not $pythonCmd) { $pythonCmd = Get-Command "py.exe" -ErrorAction SilentlyContinue }
-if (-not $pythonCmd) { throw "Python 3.11+ is required; install 64-bit Python and add it to PATH." }
-$python = $pythonCmd.Source
-$pythonVersion = & $python -c "import sys; print('%d.%d' % sys.version_info[:2])"
-if ($LASTEXITCODE -ne 0) { throw "Python could not start." }
-$parts = $pythonVersion.Trim().Split('.')
+# Prefer the exact Python interpreter shipped in Support. PYTHONHOME alone
+# is not sufficient: using a different host python.exe with this stdlib causes
+# ABI errors such as "SRE module mismatch".
+$python = $null
+if ($env:NSMB_PYTHON -and (Test-Path -LiteralPath $env:NSMB_PYTHON)) {
+    $python = (Resolve-Path -LiteralPath $env:NSMB_PYTHON).Path
+} elseif ($env:PYTHONHOME -and (Test-Path -LiteralPath (Join-Path $env:PYTHONHOME "python.exe"))) {
+    $python = (Resolve-Path -LiteralPath (Join-Path $env:PYTHONHOME "python.exe")).Path
+} else {
+    $pythonCmd = Get-Command "python.exe" -ErrorAction SilentlyContinue
+    if (-not $pythonCmd) { $pythonCmd = Get-Command "py.exe" -ErrorAction SilentlyContinue }
+    if (-not $pythonCmd) { throw "Python 3.11+ is required; no interpreter was found." }
+    $python = $pythonCmd.Source
+}
+Write-Host "Using Python interpreter: $python" -ForegroundColor DarkGray
+$pythonProbe = & $python -c "import sys, argparse, re; print('%d.%d.%d' % sys.version_info[:3]); print(sys.executable); print(sys.prefix)"
+if ($LASTEXITCODE -ne 0) {
+    throw "The selected Python interpreter cannot import its standard library. Check the bundled Support\\python runtime."
+}
+$pythonVersion = ($pythonProbe | Select-Object -First 1).Trim()
+$parts = $pythonVersion.Split('.')
 if ([int]$parts[0] -lt 3 -or ([int]$parts[0] -eq 3 -and [int]$parts[1] -lt 11)) { throw "Python 3.11+ required; found $pythonVersion." }
 & $python -c "import ndspy" 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Installing ndspy into the selected Python environment..."
-    Run $python @("-m", "pip", "install", "--user", "ndspy")
+    Run $python @("-m", "pip", "install", "ndspy")
 }
 $required = @(
     "ndsrecomp\external\arm-recomp-core\cmake\ArmRecompCore.cmake",
@@ -117,7 +131,7 @@ Write-Host "Staged verified ROM on local disk: $rom" -ForegroundColor Green
 Push-Location $root
 try {
     Step "Configure NSMB ARM9/ARM7 recompilation"
-    Run $cmake @("-S", $root, "-B", $generatorBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DNSMB_ROM=$rom", "-DNSMB_COALESCE_FALLTHROUGHS=OFF", "-DNSMB_BUILD_LAUNCHER=OFF")
+    Run $cmake @("-S", $root, "-B", $generatorBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DPython3_EXECUTABLE=$python", "-DNSMB_ROM=$rom", "-DNSMB_COALESCE_FALLTHROUGHS=OFF", "-DNSMB_BUILD_LAUNCHER=OFF")
     Step "Extract ROM and generate static C banks"
     Run $cmake @("--build", $generatorBuild, "--target", "nsmb_generate_banks", "--parallel", $parallel)
     if (-not (Test-Path (Join-Path $banks "nsmb_arm9_dispatch.c"))) { throw "The ARM9 static dispatch table was not generated." }
@@ -147,7 +161,7 @@ try {
     }
 
     Step "Configure native Nintendo DS runner"
-    Run $cmake @("-S", (Join-Path $root "ndsrecomp\runner"), "-B", $runnerBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DNDS_BOOTSTRAP_FIRMWARE=ON", "-DNDS_FREEBIOS_ONLY=ON", "-DNDS_TITLE_BANK_DIR=$banks", "-DNDS_TITLE_ROM_SHA1=$sha1", "-DNDS_APPLICATION_NAME=New Super Mario Bros DS Decomp", "-DNDS_RUNNER_OUTPUT_NAME=New Super Mario Bros DS Decomp Runner", "-DNDS_SDL_BACKEND=SDL3", "-DNDS_ENABLE_COMPUTE_RENDERER=ON")
+    Run $cmake @("-S", (Join-Path $root "ndsrecomp\runner"), "-B", $runnerBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DPython3_EXECUTABLE=$python", "-DNDS_BOOTSTRAP_FIRMWARE=ON", "-DNDS_FREEBIOS_ONLY=ON", "-DNDS_TITLE_BANK_DIR=$banks", "-DNDS_TITLE_ROM_SHA1=$sha1", "-DNDS_APPLICATION_NAME=New Super Mario Bros DS Decomp", "-DNDS_RUNNER_OUTPUT_NAME=New Super Mario Bros DS Decomp Runner", "-DNDS_SDL_BACKEND=SDL3", "-DNDS_ENABLE_COMPUTE_RENDERER=ON")
     Step "Build native runner and resolution tests"
     Run $cmake @("--build", $runnerBuild, "--target", "frontend_config_test", "nds_runner", "--parallel", $parallel)
     $ctest = Need "ctest.exe"
