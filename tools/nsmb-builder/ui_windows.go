@@ -373,7 +373,6 @@ func windowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		}
 	case wmClose:
 		procKillTimer.Call(hwnd, timerUI)
-		procDefWindowProcW.Call(hwnd, uintptr(msg), wParam, lParam)
 		procDestroyWindow.Call(hwnd)
 		return 0
 	case wmDestroy:
@@ -521,8 +520,8 @@ func buildInBackground(s *uiState, powershell, root, rom string) {
 	readers.Add(2)
 	go readPipe(stdout)
 	go readPipe(stderr)
-	err = cmd.Wait()
 	readers.Wait()
+	err = cmd.Wait()
 	s.events <- uiEvent{kind: "done", err: err}
 }
 
