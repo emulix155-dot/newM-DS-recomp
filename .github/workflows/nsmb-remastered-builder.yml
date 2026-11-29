@@ -5,6 +5,8 @@ on:
     branches: [remastered]
     paths:
       - "tools/nsmb-builder/**"
+      - "src/**"
+      - "third_party/recomp-ui/**"
       - "tools/build_windows.ps1"
       - "ndsrecomp/**"
       - "CMakeLists.txt"
