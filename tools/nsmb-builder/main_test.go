@@ -7,11 +7,11 @@ import (
 )
 
 func TestGetROMArgument(t *testing.T) {
-	got, err := getROMArgument([]string{`"D:\\Games\\New Super Mario Bros.nds"`})
+	got, err := getROMArgument([]string{`"D:\Games\New Super Mario Bros.nds"`})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != `D:\\Games\\New Super Mario Bros.nds` {
+	if got != `D:\Games\New Super Mario Bros.nds` {
 		t.Fatalf("unexpected path: %q", got)
 	}
 	if _, err := getROMArgument([]string{"a.nds", "b.nds"}); err == nil {
@@ -25,7 +25,7 @@ func TestFindRepositoryRoot(t *testing.T) {
 		"CMakeLists.txt",
 		"tools/build_windows.ps1",
 		"ndsrecomp/runner/CMakeLists.txt",
-		"tools/nsmb-builder",
+		"release/NSMB-DS-Remastered.exe",
 	} {
 		path := filepath.Join(root, rel)
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
@@ -35,12 +35,47 @@ func TestFindRepositoryRoot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := findRepositoryRoot(filepath.Join(root, "tools", "nsmb-builder"))
+	got, err := findRepositoryRoot(filepath.Join(root, "release"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != root {
 		t.Fatalf("got %q, want %q", got, root)
+	}
+}
+
+func TestFindGameInDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if got, _ := findGameInDirectory(dir); got != "" {
+		t.Fatalf("unexpected game executable: %s", got)
+	}
+	want := filepath.Join(dir, gameLauncherName)
+	if err := os.WriteFile(want, []byte("test"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	got, gotDir := findGameInDirectory(dir)
+	if got != want || gotDir != dir {
+		t.Fatalf("got (%q, %q), want (%q, %q)", got, gotDir, want, dir)
+	}
+}
+
+func TestFindInstalledGame(t *testing.T) {
+	root := t.TempDir()
+	exe := filepath.Join(root, "release", "NSMB-DS-Remastered.exe")
+	if err := os.MkdirAll(filepath.Dir(exe), 0755); err != nil {
+		t.Fatal(err)
+	}
+	gameDir := filepath.Join(root, "release", "game_data")
+	if err := os.MkdirAll(gameDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	game := filepath.Join(gameDir, gameLauncherName)
+	if err := os.WriteFile(game, []byte("test"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	got, gotDir := findInstalledGame(exe)
+	if got != game || gotDir != gameDir {
+		t.Fatalf("got (%q, %q), want (%q, %q)", got, gotDir, game, gameDir)
 	}
 }
 
