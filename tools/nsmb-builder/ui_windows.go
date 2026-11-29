@@ -340,7 +340,7 @@ func createControls(s *uiState) {
 	create("STATIC", "BUILD OUTPUT", 0, 0, 28, 324, 680, 20, 0)
 	s.logEdit = create("EDIT", "", esMultiline|esAutoVScroll|esReadOnly|wsVScroll|wsBorder, wsExClientEdge, 28, 348, 682, 170, idLog)
 
-	create("STATIC", "Your ROM stays local. Game data is generated in release\\game_data.", 0, 0, 28, 535, 680, 20, 0)
+	create("STATIC", "Build log: NSMB-DS-Remastered-build.log  •  Game data: game_data", 0, 0, 28, 535, 680, 20, 0)
 
 	procEnableWindow.Call(s.playBtn, 0)
 
