@@ -357,12 +357,20 @@ func createControls(s *uiState) {
 	} else {
 		appendLog(s, "Source checkout: "+s.root)
 		if s.supportDir != "" {
-			appendLog(s, "Bundled source and Windows toolchain support detected.")
+			if err := validateBundledSupport(s.supportDir); err != nil {
+				setStatus(s, "Build support package incomplete")
+				procEnableWindow.Call(s.buildBtn, 0)
+				appendLog(s, "The portable Support folder is incomplete: "+err.Error())
+			} else {
+				appendLog(s, "Bundled source, UCRT64/SDL3 toolchain and Python runtime detected.")
+			}
 		} else {
-			appendLog(s, "Using source checkout and any locally installed MSYS2/Python tools.")
+			appendLog(s, "Using source checkout and locally installed MSYS2/Python tools.")
 		}
 		if gameExe, _ := findGameInDirectory(s.gameDir); gameExe == "" {
-			setStatus(s, "Ready — select your ROM and choose Build")
+			if s.supportDir == "" || validateBundledSupport(s.supportDir) == nil {
+				setStatus(s, "Ready — select your ROM and choose Build")
+			}
 			appendLog(s, "First launch: select your clean USA A2DE revision 0 ROM and choose Build.")
 			if s.supportDir == "" {
 				appendLog(s, "Local build prerequisites: MSYS2 UCRT64, CMake, Ninja, SDL3 and Python 3.11+ with ndspy.")
@@ -484,7 +492,7 @@ func startBuild(s *uiState) {
 	}
 	s.gameDir = filepath.Join(filepath.Dir(s.exePath), "game_data")
 	if _, err := os.Stat(s.gameDir); err == nil {
-		guiMessage(s.window, "Game data already exists. Use Play, or remove release\\game_data before rebuilding.", "Build already exists", 0x30)
+		guiMessage(s.window, "Game data already exists. Use Play, or remove game_data beside this EXE before rebuilding.", "Build already exists", 0x30)
 		if gameExe, _ := findGameInDirectory(s.gameDir); gameExe != "" {
 			procEnableWindow.Call(s.playBtn, 1)
 		}
