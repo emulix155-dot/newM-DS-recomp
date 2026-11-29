@@ -49,6 +49,15 @@ int main() {
         !require(!nds_parse_adaptive_screens("automatic", &adaptive)))
         return 2;
 
+    uint8_t internal_resolution = 0;
+    if (!require(nds_parse_internal_resolution("8", &internal_resolution)) ||
+        !require(internal_resolution == 8) ||
+        !require(nds_parse_internal_resolution("4", &internal_resolution)) ||
+        !require(internal_resolution == 4) ||
+        !require(!nds_parse_internal_resolution("9", &internal_resolution)) ||
+        !require(!nds_parse_internal_resolution("0", &internal_resolution)))
+        return 25;
+
     uint8_t quality = 0;
     if (!require(nds_parse_supersampling("4", &quality)) ||
         !require(quality == 4) ||
@@ -129,6 +138,7 @@ int main() {
                 "adaptive_center_max_polygons = 64\n"
                 "adaptive_hud_center_width = 128\n"
                 "supersampling = 3\n"
+                "internal_resolution = 8\n"
                 "antialiasing = 4\n"
                 "[cartridge]\n"
                 "save_type = \"flash\"\n"
@@ -163,6 +173,7 @@ int main() {
         !require(options.adaptive_center_max_polygons == 64) ||
         !require(options.adaptive_hud_center_width == 128) ||
         !require(options.supersampling == 3) ||
+        !require(options.internal_resolution == 8) ||
         !require(options.antialiasing == 4) ||
         !require(options.cartridge_save.type ==
                  NdsCartridgeSaveType::Flash) ||
