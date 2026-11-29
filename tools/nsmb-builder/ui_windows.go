@@ -649,12 +649,12 @@ func drainEvents(s *uiState) {
 					setStatus(s, fmt.Sprintf("Game launcher exited (code %d)", event.exitCode))
 					appendLog(s, fmt.Sprintf("GAME PROCESS EXITED: code %d; %v", event.exitCode, event.err))
 					if logText, readErr := os.ReadFile(event.text); readErr == nil {
-						lines := strings.Split(strings.TrimSpace(string(logText)), "\\n")
+						lines := strings.Split(strings.TrimSpace(string(logText)), "\n")
 						start := 0
 						if len(lines) > 30 { start = len(lines) - 30 }
 						appendLog(s, "--- runtime log (last 30 lines) ---")
 						for _, line := range lines[start:] {
-							line = strings.TrimSpace(strings.TrimSuffix(line, "\\r"))
+							line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
 							if line != "" { appendLog(s, line) }
 						}
 					} else {
