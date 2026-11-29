@@ -11,6 +11,7 @@
 enum class NdsScreenLayout : uint8_t {
     Stacked,
     Separate,
+    TopOnly,
 };
 
 enum class NdsFullscreenMode : uint8_t {
