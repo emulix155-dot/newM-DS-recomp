@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime/debug"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -202,15 +203,27 @@ var (
 
 var (
 	activeUI *uiState
+	startupLogPath string
 	wndProcCallback = syscall.NewCallback(windowProc)
 )
 
 func runGUI() {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			diagnosticLog("PANIC in runGUI: %v\\n%s", recovered, debug.Stack())
+			guiError(fmt.Sprintf("The graphical interface failed during startup:\\n\\n%v\\n\\nDiagnostic log: %s", recovered, startupLogPath))
+		}
+	}()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
 	state := &uiState{events: make(chan uiEvent, 512)}
 	activeUI = state
+	if exe, err := os.Executable(); err == nil {
+		startupLogPath = filepath.Join(filepath.Dir(exe), "NSMB-DS-Remastered-startup.log")
+		_ = os.WriteFile(startupLogPath, nil, 0644)
+	}
+	diagnosticLog("runGUI entered")
 
 	exePath, err := os.Executable()
 	if err != nil {
@@ -218,6 +231,7 @@ func runGUI() {
 		return
 	}
 	state.exePath = exePath
+	diagnosticLog("executable: %s", exePath)
 	state.root, _ = findRepositoryRoot(filepath.Dir(exePath))
 	if state.root != "" {
 		state.gameDir = filepath.Join(state.root, "release", "game_data")
@@ -225,8 +239,10 @@ func runGUI() {
 		state.gameDir = filepath.Join(filepath.Dir(exePath), "game_data")
 	}
 
+	diagnosticLog("source root: %s", state.root)
 	controls := initCommonControlsEx{Size: uint32(unsafe.Sizeof(initCommonControlsEx{})), ICC: iccProgress}
 	procInitCommonControlsEx.Call(uintptr(unsafe.Pointer(&controls)))
+	diagnosticLog("common controls initialized")
 
 	className, _ := syscall.UTF16PtrFromString("NSMBDSRemasteredBuilderWindow")
 	windowTitle, _ := syscall.UTF16PtrFromString("New Super Mario Bros. DS — Remastered Builder")
@@ -241,12 +257,14 @@ func runGUI() {
 		Background: colorBtnFace + 1,
 		ClassName:  className,
 	}
+	diagnosticLog("registering main window class")
 	atom, _, callErr := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 	if atom == 0 && callErr != syscall.Errno(0) {
 		guiError("Could not register the application window: " + callErr.Error())
 		return
 	}
 
+	diagnosticLog("window class registered: atom=%d", atom)
 	windowStyle := uintptr(wsOverlappedWindow &^ 0x00010000) // no maximize
 	hwnd, _, callErr := procCreateWindowExW.Call(
 		0,
@@ -257,15 +275,19 @@ func runGUI() {
 		0, 0, instance, 0,
 	)
 	if hwnd == 0 {
+		diagnosticLog("CreateWindowExW failed: %v", callErr)
 		guiError("Could not create the application window: " + callErr.Error())
 		return
 	}
 	state.window = hwnd
+	diagnosticLog("main window created: hwnd=%#x", hwnd)
 	createControls(state)
+	diagnosticLog("child controls created")
 	procDragAcceptFiles.Call(hwnd, 1)
 	procSetTimer.Call(hwnd, timerUI, 200, 0)
 	procShowWindow.Call(hwnd, swShow)
 	procUpdateWindow.Call(hwnd)
+	diagnosticLog("main window shown")
 
 	var message winMSG
 	for {
@@ -343,7 +365,13 @@ func createControls(s *uiState) {
 	}
 }
 
-func windowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
+func windowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) (result uintptr) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			diagnosticLog("PANIC in windowProc message=%#x: %v\\n%s", msg, recovered, debug.Stack())
+			result = 0
+		}
+	}()
 	s := activeUI
 	switch msg {
 	case wmCommand:
@@ -639,4 +667,16 @@ func multiString(parts ...string) []uint16 {
 		value = append(value, 0)
 	}
 	return append(value, 0)
+}
+
+func diagnosticLog(format string, args ...any) {
+	if startupLogPath == "" {
+		return
+	}
+	file, err := os.OpenFile(startupLogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	_, _ = fmt.Fprintf(file, time.Now().Format(time.RFC3339Nano)+" "+format+"\\n", args...)
 }
