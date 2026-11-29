@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 jobs:
-  windows-builder:
+  windows-unified-executable:
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -36,7 +36,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.22.x"
-      - name: Test builder
+      - name: Test unified launcher
         working-directory: tools/nsmb-builder
         run: |
           go test ./...
@@ -53,15 +53,16 @@ jobs:
             $errors | ForEach-Object { Write-Error $_.Message }
             exit 1
           }
-      - name: Build Windows x64 executable
+      - name: Build unified Windows x64 executable
         working-directory: tools/nsmb-builder
         run: |
-          go build -trimpath -ldflags="-s -w -X main.appVersion=0.2.0-alpha" -o "$env:GITHUB_WORKSPACE/NSMB-DS-Remastered-Builder.exe" .
-      - name: Upload builder
+          New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE/release" | Out-Null
+          go build -trimpath -ldflags="-s -w -X main.appVersion=0.3.0-alpha" -o "$env:GITHUB_WORKSPACE/release/NSMB-DS-Remastered.exe" .
+      - name: Upload unified executable
         uses: actions/upload-artifact@v4
         with:
-          name: NSMB-DS-Remastered-Builder-windows-x64
-          path: NSMB-DS-Remastered-Builder.exe
+          name: NSMB-DS-Remastered-windows-x64
+          path: release/NSMB-DS-Remastered.exe
           if-no-files-found: error
 
   windows-runner-compile:
