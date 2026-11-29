@@ -15,6 +15,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -187,6 +188,7 @@ var (
 	procGetWindowTextW = user32.NewProc("GetWindowTextW")
 	procSendMessageW = user32.NewProc("SendMessageW")
 	procEnableWindow = user32.NewProc("EnableWindow")
+	procDestroyWindow = user32.NewProc("DestroyWindow")
 	procGetStockObject = user32.NewProc("GetStockObject")
 	procLoadCursorW = user32.NewProc("LoadCursorW")
 	procMessageBoxW = user32.NewProc("MessageBoxW")
@@ -626,4 +628,13 @@ func guiMessage(owner uintptr, message, title string, flags uintptr) {
 
 func guiError(message string) {
 	guiMessage(0, message, "NSMB DS Remastered Builder", 0x10)
+}
+
+func multiString(parts ...string) []uint16 {
+	var value []uint16
+	for _, part := range parts {
+		value = append(value, utf16.Encode([]rune(part))...)
+		value = append(value, 0)
+	}
+	return append(value, 0)
 }
