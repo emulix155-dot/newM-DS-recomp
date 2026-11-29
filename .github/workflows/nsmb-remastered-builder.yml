@@ -98,7 +98,7 @@ jobs:
         working-directory: tools/nsmb-builder
         run: |
           New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE/release" | Out-Null
-          go build -trimpath -ldflags="-s -w -H=windowsgui -X main.appVersion=0.4.0-alpha" -o "$env:GITHUB_WORKSPACE/release/NSMB-DS-Remastered.exe" .
+          go build -trimpath -ldflags="-s -w -H=windowsgui -X main.appVersion=0.5.0-alpha" -o "$env:GITHUB_WORKSPACE/release/NSMB-DS-Remastered.exe" .
       - name: Install bundled MSYS2 UCRT64 build toolchain
         id: msys2-toolchain
         uses: msys2/setup-msys2@v2
@@ -263,6 +263,12 @@ jobs:
           name: NSMB-DS-Remastered-Complete-windows-x64
           path: release/**
           include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload small GUI progress hotfix
+        uses: actions/upload-artifact@v4
+        with:
+          name: NSMB-DS-Remastered-GUI-Progress-Hotfix
+          path: release/NSMB-DS-Remastered.exe
           if-no-files-found: error
 
   windows-runner-compile:
