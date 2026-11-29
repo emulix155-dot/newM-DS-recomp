@@ -54,19 +54,39 @@ jobs:
             exit 1
           }
 
-          # Exercise the actual Run function parsed from the build script.
-          # This catches argument-forwarding regressions before a release is made.
+          # Exercise the actual log writer, phase marker and Run function parsed from the build script.
+          $loggerFunction = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Write-BuildLog"
+          }, $true)
           $runFunction = $ast.Find({
             param($node)
             $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Run"
           }, $true)
-          if (-not $runFunction) { throw "Run function was not found in build_windows.ps1" }
+          $stepFunction = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Step"
+          }, $true)
+          if (-not $loggerFunction -or -not $runFunction -or -not $stepFunction) {
+            throw "Write-BuildLog, Step or Run function was not found in build_windows.ps1"
+          }
+          . ([scriptblock]::Create($loggerFunction.Extent.Text))
           . ([scriptblock]::Create($runFunction.Extent.Text))
+          . ([scriptblock]::Create($stepFunction.Extent.Text))
+          $script:BuildLogPath = Join-Path $env:RUNNER_TEMP "nsmb-build-log-test.txt"
+          $script:BuildPhasePercent = @{ "NSMB GUI log smoke test" = 42 }
+          Remove-Item $script:BuildLogPath -Force -ErrorAction SilentlyContinue
+          Step "NSMB GUI log smoke test"
           $probeOutput = Run "$env:WINDIR\System32\cmd.exe" @("/d", "/c", "echo NSMB_RUN_ARGUMENT_FORWARDING_OK")
           if (($probeOutput -join "`n") -notmatch "NSMB_RUN_ARGUMENT_FORWARDING_OK") {
             throw "Run did not forward its arguments to the child process."
           }
-          Write-Host "Run argument-forwarding test passed."
+          $capturedLog = Get-Content -Raw $script:BuildLogPath
+          if ($capturedLog -notmatch "@@NSMB_PROGRESS\|42\|NSMB GUI log smoke test" -or
+              $capturedLog -notmatch "NSMB_RUN_ARGUMENT_FORWARDING_OK") {
+            throw "Build log did not capture phase progress and native child output."
+          }
+          Write-Host "Build log streaming and native argument-forwarding tests passed."
 
           $buildScript = Get-Content -Raw "$PWD/tools/build_windows.ps1"
           $nsmbPythonPins = ([regex]::Matches($buildScript, '-DNSMB_PYTHON=\$python')).Count
