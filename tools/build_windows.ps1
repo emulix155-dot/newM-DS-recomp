@@ -50,17 +50,10 @@ $sha1 = (Get-FileHash -LiteralPath $rom -Algorithm SHA1).Hash.ToLowerInvariant()
 $sha256 = (Get-FileHash -LiteralPath $rom -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($sha1 -ne "a22713711b5cd58dfbafc9688dadea66c59888ce") { throw "Unsupported ROM SHA-1: $sha1" }
 if ($sha256 -ne "9f67fef1b4c73e966767f6153431ada3751dc1b0da2c70f386c14a5e3017f354") { throw "Unsupported ROM SHA-256: $sha256" }
-$stream = [IO.File]::OpenRead($rom)
-try {
-    [void]$stream.Seek(0x0C, [IO.SeekOrigin]::Begin)
-    $codeBytes = New-Object byte[] 4
-    if ($stream.Read($codeBytes, 0, 4) -ne 4) { throw "Could not read ROM header." }
-    $code = [Text.Encoding]::ASCII.GetString($codeBytes)
-    [void]$stream.Seek(0x1E, [IO.SeekOrigin]::Begin)
-    $revision = $stream.ReadByte()
-} finally { $stream.Dispose() }
-if ($code -ne "A2DE" -or $revision -ne 0) { throw "ROM header mismatch: expected A2DE revision 0." }
-Write-Host "Verified $code revision $revision ($sha1)" -ForegroundColor Green
+# The exact SHA-1/SHA-256 pair above pins this image to USA A2DE revision 0.
+# Avoid reopening the source path here: network/UNC providers can reject File.OpenRead
+# even after PowerShell's file hashing has successfully read the same file.
+Write-Host "Verified USA A2DE revision 0 by exact SHA-1/SHA-256 ($sha1)" -ForegroundColor Green
 
 Step "Resolve Windows build toolchain"
 $msys = MsysToolchain
@@ -104,6 +97,20 @@ $runnerBuild = Join-Path $buildRootPath "runner"
 $launcherBuild = Join-Path $buildRootPath "launcher"
 $banks = Join-Path $root "generated\recomp"
 $parallel = "$([Environment]::ProcessorCount)"
+
+# Stage the verified ROM on a local disk. This avoids passing UNC paths to
+# CMake/Ninja and to downstream tools that do not consistently support them.
+$stagedRomPath = Join-Path ([IO.Path]::GetTempPath()) ("NSMB-DS-Remastered-" + [Guid]::NewGuid().ToString("N") + ".nds")
+Copy-Item -LiteralPath $rom -Destination $stagedRomPath
+$stagedSize = (Get-Item -LiteralPath $stagedRomPath).Length
+$stagedSha1 = (Get-FileHash -LiteralPath $stagedRomPath -Algorithm SHA1).Hash.ToLowerInvariant()
+$stagedSha256 = (Get-FileHash -LiteralPath $stagedRomPath -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($stagedSize -ne 33554432 -or $stagedSha1 -ne $sha1 -or $stagedSha256 -ne $sha256) {
+    Remove-Item -LiteralPath $stagedRomPath -Force -ErrorAction SilentlyContinue
+    throw "The local staged ROM does not match the verified source image."
+}
+$rom = (Resolve-Path -LiteralPath $stagedRomPath).Path
+Write-Host "Staged verified ROM on local disk: $rom" -ForegroundColor Green
 
 Push-Location $root
 try {
@@ -205,6 +212,9 @@ This directory contains your local ROM copy. Do not redistribute it.
     }
 } finally {
     Pop-Location
+    if ($stagedRomPath -and (Test-Path -LiteralPath $stagedRomPath)) {
+        Remove-Item -LiteralPath $stagedRomPath -Force -ErrorAction SilentlyContinue
+    }
 }
 
 Write-Host ""; Write-Host "BUILD COMPLETE: $outputPath" -ForegroundColor Green
