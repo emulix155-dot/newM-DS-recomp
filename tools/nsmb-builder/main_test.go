@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -96,5 +97,91 @@ func TestVerifyROMRejectsInvalidInput(t *testing.T) {
 				t.Fatal("expected ROM validation error")
 			}
 		})
+	}
+}
+
+func writeSourceFixture(t *testing.T, root string) {
+	t.Helper()
+	for _, rel := range []string{
+		"CMakeLists.txt",
+		"tools/build_windows.ps1",
+		"ndsrecomp/runner/CMakeLists.txt",
+	} {
+		path := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("test"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestFindSourceAndSupportLocalCheckout(t *testing.T) {
+	root := t.TempDir()
+	release := filepath.Join(root, "release")
+	if err := os.MkdirAll(release, 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeSourceFixture(t, root)
+
+	gotRoot, gotSupport, err := findSourceAndSupport(release)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotRoot != root {
+		t.Fatalf("root = %q, want %q", gotRoot, root)
+	}
+	if gotSupport != "" {
+		t.Fatalf("support = %q, want empty for a plain source checkout", gotSupport)
+	}
+}
+
+func TestFindSourceAndSupportBundledLayout(t *testing.T) {
+	release := t.TempDir()
+	support := filepath.Join(release, "Support")
+	source := filepath.Join(support, "source")
+	writeSourceFixture(t, source)
+
+	gotRoot, gotSupport, err := findSourceAndSupport(release)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotRoot != source {
+		t.Fatalf("root = %q, want %q", gotRoot, source)
+	}
+	if gotSupport != support {
+		t.Fatalf("support = %q, want %q", gotSupport, support)
+	}
+}
+
+func TestBuilderEnvironmentActivatesBundledTools(t *testing.T) {
+	support := filepath.Join(t.TempDir(), "Support")
+	env := builderEnvironment([]string{"PATH=C:\\Windows\\System32", "TEMP=C:\\Temp"}, support)
+	values := map[string]string{}
+	for _, entry := range env {
+		key, value, ok := strings.Cut(entry, "=")
+		if ok {
+			values[strings.ToUpper(key)] = value
+		}
+	}
+	if values["MSYS2_ROOT"] != filepath.Join(support, "msys64") {
+		t.Fatalf("unexpected MSYS2_ROOT: %q", values["MSYS2_ROOT"])
+	}
+	if values["PYTHONHOME"] != filepath.Join(support, "python") {
+		t.Fatalf("unexpected PYTHONHOME: %q", values["PYTHONHOME"])
+	}
+	for _, required := range []string{
+		filepath.Join(support, "python"),
+		filepath.Join(support, "msys64", "ucrt64", "bin"),
+		filepath.Join(support, "msys64", "usr", "bin"),
+		"C:\\Windows\\System32",
+	} {
+		if !strings.Contains(values["PATH"], required) {
+			t.Fatalf("PATH %q does not contain %q", values["PATH"], required)
+		}
+	}
+	if len(env) != 3 {
+		t.Fatalf("environment should replace duplicate PATH and add two variables, got %d entries: %#v", len(env), env)
 	}
 }
