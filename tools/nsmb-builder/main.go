@@ -227,20 +227,18 @@ func findRepositoryRoot(start string) (string, error) {
 // findSourceAndSupport resolves either a normal source checkout or the
 // relocatable Support/source layout shipped in the Windows release package.
 func findSourceAndSupport(executableDir string) (string, string, error) {
-	root, err := findRepositoryRoot(executableDir)
-	if err == nil {
-		support := filepath.Join(executableDir, "Support")
-		if fileExists(filepath.Join(support, "source", "CMakeLists.txt")) {
-			return root, support, nil
-		}
-		return root, "", nil
-	}
+	// Prefer the shipped support tree: the executable may live below an
+	// unrelated parent folder that also happens to contain a CMakeLists.txt.
 	support := filepath.Join(executableDir, "Support")
 	root, bundledErr := findRepositoryRoot(filepath.Join(support, "source"))
 	if bundledErr == nil {
 		return root, support, nil
 	}
-	return "", "", fmt.Errorf("source checkout not found; expected a complete checkout beside the executable or Support\\source (%v)", err)
+	root, err := findRepositoryRoot(executableDir)
+	if err == nil {
+		return root, "", nil
+	}
+	return "", "", fmt.Errorf("source checkout not found; expected Support\\source or a complete checkout beside the executable (%v)", err)
 }
 
 // validateBundledSupport ensures the portable compiler and Python runtime are
