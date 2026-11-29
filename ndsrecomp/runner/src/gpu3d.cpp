@@ -59,7 +59,10 @@ void profile_add(uint64_t& dst, ProfileClock::time_point start);
 // 448-wide adaptive raster is 1792x768; the compute renderer's tile and span
 // buffers grow with it, so this is deliberately capped well below what the
 // shader constants would otherwise permit.
-constexpr uint8_t kMaxInternalScale = 4u;
+// 8x is intended for desktop GPUs. At the maximum adaptive width (448),
+// the 3D framebuffer is 3584x1536; compute buffers remain within the
+// 128 MiB minimum SSBO limit and are checked by the GL startup path.
+constexpr uint8_t kMaxInternalScale = 8u;
 uint8_t g_internal_scale = 1u;
 #if defined(NDS_HAVE_COMPUTE_RENDERER)
 bool g_compute_rendered_frame = false;
