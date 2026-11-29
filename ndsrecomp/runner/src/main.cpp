@@ -49,10 +49,12 @@
 #endif
 
 // Generated per-CPU dispatch tables (C linkage).
+#ifndef NDS_FREEBIOS_ONLY
 extern "C" const DispatchEntry g_dispatch_arm9_bios[];
 extern "C" const unsigned g_dispatch_arm9_bios_len;
 extern "C" const DispatchEntry g_dispatch_arm7_bios[];
 extern "C" const unsigned g_dispatch_arm7_bios_len;
+#endif
 extern "C" const DispatchEntry g_dispatch_freebios_arm9[];
 extern "C" const unsigned g_dispatch_freebios_arm9_len;
 extern "C" const DispatchEntry g_dispatch_freebios_arm7[];
@@ -653,12 +655,12 @@ int main(int argc, char** argv) {
                 "[--firmware-path firmware.bin] "
                 "[--firmware-state-path mutable-firmware.bin] "
                 "[--config game.toml] "
-                "[--screen-layout stacked|separate] "
+                "[--screen-layout stacked|separate|top-only] "
                 "[--fullscreen off|borderless|exclusive] "
                 "[--adaptive-widescreen none|top|bottom|both] "
                 "[--widescreen-width even:256..448] "
                 "[--supersampling 1|2|3|4] "
-                "[--internal-resolution 1|2|3|4] "
+                "[--internal-resolution 1..8] "
                 "[--texture-upscale 1|2|4] "
                 "[--antialiasing 0|2|4|8] "
                 "[--frame-interpolation off|blend] "
@@ -1842,9 +1844,20 @@ int main(int argc, char** argv) {
         runtime_trace_reset();
         net_ring_reset();
 
-        // Both BIOS backends are linked; the one matching the loaded (and
-        // hash-verified) images is registered — the psxrecomp runtime-
-        // selection model, never a silent substitution.
+#ifdef NDS_FREEBIOS_ONLY
+        if (!frontend_options.freebios) {
+            std::fprintf(stderr,
+                "this executable contains only the embedded FreeBIOS path; "
+                "start it with --freebios\\n");
+            return 2;
+        }
+        nds_register_dispatch(NDS_ARM9, g_dispatch_freebios_arm9,
+                              g_dispatch_freebios_arm9_len, 0xFFFF0000u);
+        nds_register_dispatch(NDS_ARM7, g_dispatch_freebios_arm7,
+                              g_dispatch_freebios_arm7_len, 0x00000000u);
+#else
+        // Both BIOS backends are linked; register the one selected by the
+        // explicit runtime setting. Never silently substitute a BIOS image.
         if (frontend_options.freebios) {
             nds_register_dispatch(NDS_ARM9, g_dispatch_freebios_arm9,
                                   g_dispatch_freebios_arm9_len, 0xFFFF0000u);
@@ -1856,6 +1869,7 @@ int main(int argc, char** argv) {
             nds_register_dispatch(NDS_ARM7, g_dispatch_arm7_bios,
                                   g_dispatch_arm7_bios_len, 0x00000000u);
         }
+#endif
 #ifndef NDS_BOOTSTRAP_FIRMWARE
         nds_register_dispatch(NDS_ARM9, g_dispatch_fw_arm9_early,
                               g_dispatch_fw_arm9_early_len, 0xFFFF0000u);
