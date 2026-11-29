@@ -251,9 +251,9 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
     }
 
     const std::string log_header =
-        "NSMB DS Remastered runner log\\r\\n" +
-        std::string("Game directory: ") + game_dir.string() + "\\r\\n" +
-        std::string("ROM: ") + rom_path + "\\r\\n";
+        "NSMB DS Remastered runner log\r\n" +
+        std::string("Game directory: ") + game_dir.string() + "\r\n" +
+        std::string("ROM: ") + rom_path + "\r\n";
     DWORD written = 0;
     WriteFile(log_handle, log_header.data(),
               static_cast<DWORD>(log_header.size()), &written, nullptr);
@@ -283,7 +283,7 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
         const DWORD error = GetLastError();
         const std::string message =
             "CreateProcessW failed with Windows error " +
-            std::to_string(static_cast<unsigned long>(error)) + "\\r\\n";
+            std::to_string(static_cast<unsigned long>(error)) + "\r\n";
         WriteFile(log_handle, message.data(),
                   static_cast<DWORD>(message.size()), &written, nullptr);
         FlushFileBuffers(log_handle);
@@ -304,7 +304,7 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
 
     const std::string exit_message =
         "Runner wait result: " + std::to_string(wait_result) +
-        ", exit code: " + std::to_string(exit_code) + "\\r\\n";
+        ", exit code: " + std::to_string(exit_code) + "\r\n";
     WriteFile(log_handle, exit_message.data(),
               static_cast<DWORD>(exit_message.size()), &written, nullptr);
     FlushFileBuffers(log_handle);
@@ -314,7 +314,7 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
         const std::wstring message =
             L"The native runner stopped with exit code " +
             std::to_wstring(exit_code) +
-            L".\\n\\nOpen this diagnostic file for the exact error:\\n" +
+            L".\n\nOpen this diagnostic file for the exact error:\n" +
             runtime_log.wstring();
         MessageBoxW(nullptr, message.c_str(),
                     L"New Super Mario Bros DS Decomp",
