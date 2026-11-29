@@ -321,18 +321,21 @@ func createControls(s *uiState) {
 	procEnableWindow.Call(s.playBtn, 0)
 	procSendMessageW.Call(s.progress, pbmSetMarquee, 0, 0)
 
+	if gameExe, _ := findGameInDirectory(s.gameDir); gameExe != "" {
+		setStatus(s, "Game data found — ready to play")
+		procEnableWindow.Call(s.playBtn, 1)
+		appendLog(s, "Existing native game data detected.")
+	}
 	if s.root == "" {
-		setStatus(s, "Source checkout not found")
-		appendLog(s, "The source tree was not found beside this executable.")
-		appendLog(s, "Place this EXE in <repository>\\release\\ and keep the full source checkout and submodules.")
+		if _, err := findGameInDirectory(s.gameDir); err != nil {
+			setStatus(s, "Source checkout not found")
+			appendLog(s, "The source tree was not found beside this executable.")
+			appendLog(s, "Place this EXE in <repository>\\release\\ and keep the full source checkout and submodules.")
+		}
 		procEnableWindow.Call(s.buildBtn, 0)
 	} else {
 		appendLog(s, "Source checkout: "+s.root)
-		if gameExe, _ := findGameInDirectory(s.gameDir); gameExe != "" {
-			setStatus(s, "Game data found — ready to play")
-			procEnableWindow.Call(s.playBtn, 1)
-			appendLog(s, "Existing native game data detected.")
-		} else {
+		if gameExe, _ := findGameInDirectory(s.gameDir); gameExe == "" {
 			setStatus(s, "Ready — select your ROM to build")
 			appendLog(s, "First launch: select a clean USA A2DE revision 0 ROM and choose Build.")
 			appendLog(s, "Build prerequisites: MSYS2 UCRT64, CMake, Ninja, Python 3.11+ and ndspy.")
@@ -362,7 +365,7 @@ func windowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		}
 	case wmDropFiles:
 		if s != nil {
-			handleDrop(s, lParam)
+			handleDrop(s, wParam)
 			return 0
 		}
 	case wmTimer:
