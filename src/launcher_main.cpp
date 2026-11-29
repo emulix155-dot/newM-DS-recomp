@@ -368,8 +368,8 @@ int main(int argc, char** argv) {
             L"New Super Mario Bros DS Decomp", MB_OK | MB_ICONERROR);
     } else {
         std::setvbuf(stderr, nullptr, _IONBF, 0);
-        std::fprintf(stderr, "NSMB DS Remastered launcher startup\\n");
-        std::fprintf(stderr, "Executable directory: %s\\n", exe_dir.string().c_str());
+        std::fprintf(stderr, "NSMB DS Remastered launcher startup\n");
+        std::fprintf(stderr, "Executable directory: %s\n", exe_dir.string().c_str());
     }
 
     ModState mod_state{};
@@ -395,7 +395,7 @@ int main(int argc, char** argv) {
 
     const fs::path default_rom = exe_dir / "New Super Mario Bros. (USA).nds";
     char selected_rom[1024]{};
-    std::fprintf(stderr, "[launcher] opening recomp-ui window\\n");
+    std::fprintf(stderr, "[launcher] opening recomp-ui window\n");
     const int result = recomp_launcher_run_window(
         "New Super Mario Bros DS Decomp", &settings, &game,
         exe_dir.string().c_str(), default_rom.string().c_str(),
