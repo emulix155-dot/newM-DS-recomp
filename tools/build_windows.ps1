@@ -280,7 +280,7 @@ This directory contains your local ROM copy. Do not redistribute it.
         "COMCTL32.DLL", "WS2_32.DLL", "IPHLPAPI.DLL", "CRYPT32.DLL",
         "BCRYPT.DLL", "NTDLL.DLL", "RPCRT4.DLL", "SHLWAPI.DLL",
         "SETUPAPI.DLL", "WINMM.DLL", "IMM32.DLL", "VERSION.DLL",
-        "DWMAPI.DLL", "POWRPROF.DLL"
+        "DWMAPI.DLL", "POWRPROF.DLL", "OPENGL32.DLL", "GLU32.DLL", "DDRAW.DLL"
     )
     while ($pending.Count -gt 0) {
         $current = $pending[0]
