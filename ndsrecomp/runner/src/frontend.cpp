@@ -830,7 +830,8 @@ void set_touch_from_mouse(float x, float y, bool down,
                           NdsScreenLayout layout, int logical_width) {
     // Coordinates are expected in the renderer's logical DS-space.
     const float bottom_origin =
-        layout == NdsScreenLayout::Separate ? 0.0f : kScreenHeight;
+        (layout == NdsScreenLayout::Separate ||
+         layout == NdsScreenLayout::TopOnly) ? 0.0f : kScreenHeight;
     const float left =
         static_cast<float>((logical_width - kScreenWidth) / 2);
     if (!down || x < left || x >= left + kScreenWidth ||
@@ -1023,6 +1024,7 @@ uint64_t framebuffer_rgb_fnv(int screen) {
 
 struct FrontendPresentation {
     bool separate = false;
+    bool top_only = false;
     bool gl_top = false;
     SDL_Window* windows[2]{};
     SDL_Renderer* renderers[2]{};
@@ -1292,6 +1294,8 @@ bool create_presentation(const NdsFrontendOptions& options,
                          bool allow_gl_top = true) {
     presentation.separate =
         options.screen_layout == NdsScreenLayout::Separate;
+    presentation.top_only =
+        options.screen_layout == NdsScreenLayout::TopOnly;
 #if defined(NDS_HAVE_COMPUTE_RENDERER)
     const char* direct_selection =
         std::getenv("NDS_COMPUTE_DIRECT_PRESENT");
@@ -1301,7 +1305,8 @@ bool create_presentation(const NdsFrontendOptions& options,
     const bool direct_top_requested =
         (options.adaptive_screens & NDS_ADAPTIVE_TOP) != 0u ||
         options.internal_resolution > 1u;
-    presentation.gl_top = presentation.separate &&
+    presentation.gl_top =
+        (presentation.separate || presentation.top_only) &&
         allow_gl_top &&
         direct_top_requested &&
         nds_gpu3d_renderer_prefers_compute() &&
@@ -1320,22 +1325,26 @@ bool create_presentation(const NdsFrontendOptions& options,
                 options.adaptive_max_width[screen];
         }
     }
-    presentation.canvas_width = std::max(
-        presentation.screen_widths[0],
-        presentation.screen_widths[1]);
-    const int first_height = presentation.separate
-        ? kScreenHeight * kWindowScale
-        : kScreenHeight * 2 * kWindowScale;
+    presentation.canvas_width = presentation.top_only
+        ? presentation.screen_widths[0]
+        : std::max(presentation.screen_widths[0],
+                   presentation.screen_widths[1]);
+    const int first_height =
+        (presentation.separate || presentation.top_only)
+            ? kScreenHeight * kWindowScale
+            : kScreenHeight * 2 * kWindowScale;
     const uint64_t top_window_flags =
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
         (presentation.gl_top
              ? static_cast<uint64_t>(SDL_WINDOW_OPENGL) : 0u);
     presentation.windows[0] = create_window(
-        window_title(presentation.separate ? "ndsrecomp - Top Screen"
-                                           : "ndsrecomp firmware preview"),
+        window_title((presentation.separate || presentation.top_only)
+                         ? "ndsrecomp - Top Screen"
+                         : "ndsrecomp firmware preview"),
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        (presentation.separate ? presentation.screen_widths[0]
-                               : presentation.canvas_width) * kWindowScale,
+        ((presentation.separate || presentation.top_only)
+             ? presentation.screen_widths[0]
+             : presentation.canvas_width) * kWindowScale,
         first_height,
         top_window_flags);
     if (!presentation.windows[0]) {
@@ -1393,18 +1402,25 @@ bool create_presentation(const NdsFrontendOptions& options,
     }
 
     for (int screen = 0; screen < 2; ++screen) {
+        if (presentation.top_only && screen == 1) {
+            // The visible top-screen window also acts as a virtual
+            // touchscreen surface. It is not drawn a second time.
+            presentation.window_ids[1] =
+                SDL_GetWindowID(presentation.windows[0]);
+            continue;
+        }
         if (screen == 0 && presentation.gl_top) {
             presentation.window_ids[screen] =
                 SDL_GetWindowID(presentation.windows[screen]);
             continue;
         }
         const int logical_height =
-            !presentation.separate && screen == 0
+            !presentation.separate && !presentation.top_only && screen == 0
                 ? kScreenHeight * 2 : kScreenHeight;
         if (screen == 0 || presentation.separate) {
             set_render_logical_size(
                 presentation.renderers[screen],
-                presentation.separate
+                (presentation.separate || presentation.top_only)
                     ? presentation.screen_widths[screen]
                     : presentation.canvas_width,
                 logical_height);
@@ -1519,6 +1535,7 @@ PresentationTicks present_screens(FrontendPresentation& presentation,
         ticks.upload += gl_ticks.upload;
         ticks.draw += gl_ticks.draw;
         ticks.swap += gl_ticks.swap;
+        if (presentation.top_only) return ticks;
         uint64_t start = SDL_GetPerformanceCounter();
         SDL_UpdateTexture(presentation.textures[1], nullptr, bottom_pixels,
                           bottom_width * sizeof(uint32_t));
@@ -1543,6 +1560,22 @@ PresentationTicks present_screens(FrontendPresentation& presentation,
     uint64_t start = SDL_GetPerformanceCounter();
     SDL_UpdateTexture(presentation.textures[0], nullptr, top_pixels,
                       top_width * sizeof(uint32_t));
+    ticks.upload += SDL_GetPerformanceCounter() - start;
+    if (presentation.top_only) {
+        SDL_Renderer* renderer = presentation.renderers[0];
+        start = SDL_GetPerformanceCounter();
+        SDL_SetRenderDrawColor(renderer, 20, 20, 20, 255);
+        SDL_RenderClear(renderer);
+        const SDL_Rect top_rect{
+            (presentation.canvas_width - presentation.screen_widths[0]) / 2,
+            0, presentation.screen_widths[0], kScreenHeight};
+        render_screen(presentation, 0, top_rect);
+        ticks.draw += SDL_GetPerformanceCounter() - start;
+        start = SDL_GetPerformanceCounter();
+        SDL_RenderPresent(renderer);
+        ticks.swap += SDL_GetPerformanceCounter() - start;
+        return ticks;
+    }
     SDL_UpdateTexture(presentation.textures[1], nullptr, bottom_pixels,
                       bottom_width * sizeof(uint32_t));
     ticks.upload += SDL_GetPerformanceCounter() - start;
@@ -1619,13 +1652,17 @@ int nds_run_interactive_frontend(const NdsFrontendOptions& options) {
         SDL_Quit();
         return 1;
     }
-    const int bottom_logical_width = presentation.separate
-        ? presentation.screen_widths[1]
-        : presentation.canvas_width;
+    const int bottom_logical_width = presentation.top_only
+        ? presentation.screen_widths[0]
+        : (presentation.separate ? presentation.screen_widths[1]
+                                 : presentation.canvas_width);
+    const uint32_t touch_window_id = presentation.top_only
+        ? presentation.window_ids[0] : presentation.window_ids[1];
     const int bottom_content_left =
         (bottom_logical_width - kScreenWidth) / 2;
-    const int top_content_left = presentation.separate
-        ? 0 : (presentation.canvas_width - presentation.screen_widths[0]) / 2;
+    const int top_content_left =
+        (presentation.separate || presentation.top_only)
+            ? 0 : (presentation.canvas_width - presentation.screen_widths[0]) / 2;
     const NdsLogicalRect stacked_top_screen{
         top_content_left, 0, presentation.screen_widths[0], kScreenHeight};
     const NdsLogicalRect stacked_bottom_touch{
@@ -1639,9 +1676,11 @@ int nds_run_interactive_frontend(const NdsFrontendOptions& options) {
         static_cast<unsigned>(options.supersampling),
         static_cast<unsigned>(options.antialiasing),
         static_cast<unsigned>(options.internal_resolution));
-    const uint16_t output_width = static_cast<uint16_t>(std::max(
-        presentation.screen_widths[0],
-        presentation.screen_widths[1]));
+    const uint16_t output_width = static_cast<uint16_t>(
+        presentation.top_only
+            ? presentation.screen_widths[0]
+            : std::max(presentation.screen_widths[0],
+                       presentation.screen_widths[1]));
     if (!nds_gpu3d_set_output_width(output_width)) {
         std::fprintf(stderr,
                      "[sdl] adaptive 3D width %u is unavailable\n",
@@ -2499,14 +2538,15 @@ int nds_run_interactive_frontend(const NdsFrontendOptions& options) {
             }
             if (event.type == SDL_MOUSEBUTTONDOWN &&
                 event.button.button == SDL_BUTTON_LEFT &&
-                event.button.windowID == presentation.window_ids[1] &&
+                event.button.windowID == touch_window_id &&
                 !(mph_prime_unified_window_focus &&
                   relative_mouse.captured()) &&
                 (presentation.separate
                     ? event.button.x >= bottom_content_left &&
                           event.button.x < bottom_content_left + kScreenWidth
-                    : stacked_left_route ==
-                          NdsStackedRelativeMouseRoute::Touchscreen)) {
+                    : (presentation.top_only ||
+                       stacked_left_route ==
+                           NdsStackedRelativeMouseRoute::Touchscreen))) {
                 mouse_down = true;
                 ++host_touch_presses;
                 last_touch_event_x = event.button.x;
@@ -2519,7 +2559,7 @@ int nds_run_interactive_frontend(const NdsFrontendOptions& options) {
             }
             if (event.type == SDL_MOUSEBUTTONUP &&
                 event.button.button == SDL_BUTTON_LEFT &&
-                event.button.windowID == presentation.window_ids[1] &&
+                event.button.windowID == touch_window_id &&
                 mouse_down) {
                 mouse_down = false;
                 // A host click can begin and end while the emulation thread is
@@ -2533,7 +2573,7 @@ int nds_run_interactive_frontend(const NdsFrontendOptions& options) {
                                          bottom_logical_width);
             }
             if (event.type == SDL_MOUSEMOTION && mouse_down &&
-                event.motion.windowID == presentation.window_ids[1])
+                event.motion.windowID == touch_window_id)
                 set_touch_from_mouse(event.motion.x, event.motion.y, true,
                                      options.screen_layout,
                                      bottom_logical_width);
@@ -2993,9 +3033,10 @@ int nds_run_interactive_frontend(const NdsFrontendOptions& options) {
             const double fps = static_cast<double>(fps_frames) / seconds;
             const std::string fps_text =
                 std::to_string(fps).substr(0, 4) + " FPS";
-            const std::string top_title = presentation.separate
-                ? "ndsrecomp - Top Screen - " + fps_text
-                : "ndsrecomp firmware preview - " + fps_text;
+            const std::string top_title =
+                (presentation.separate || presentation.top_only)
+                    ? "ndsrecomp - Top Screen - " + fps_text
+                    : "ndsrecomp firmware preview - " + fps_text;
             SDL_SetWindowTitle(presentation.windows[0],
                                window_title(top_title.c_str()));
             if (presentation.separate) {
