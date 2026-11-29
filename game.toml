@@ -12,6 +12,7 @@ sha1 = "a22713711b5cd58dfbafc9688dadea66c59888ce"
 screen_layout = "separate"
 supersampling = 1
 antialiasing = 0
+internal_resolution = 8
 fps_limit = 60
 
 [system]
