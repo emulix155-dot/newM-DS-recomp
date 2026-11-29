@@ -28,6 +28,8 @@ int main() {
         !require(layout == NdsScreenLayout::Separate) ||
         !require(nds_parse_screen_layout("combined", &layout)) ||
         !require(layout == NdsScreenLayout::Stacked) ||
+        !require(nds_parse_screen_layout("top-only", &layout)) ||
+        !require(layout == NdsScreenLayout::TopOnly) ||
         !require(!nds_parse_screen_layout("sideways", &layout)))
         return 1;
 
@@ -126,7 +128,7 @@ int main() {
                 "[system]\n"
                 "startup_mode = \"automatic\"\n"
                 "[display]\n"
-                "screen_layout = \"separate\"\n"
+                "screen_layout = \"top-only\"\n"
                 "fullscreen = \"borderless\"\n"
                 "adaptive_widescreen = \"top\"\n"
                 "adaptive_capability = \"top\"\n"
@@ -159,7 +161,7 @@ int main() {
     if (!require(nds_load_frontend_config(path.string(), &options, &error)) ||
         !require(options.expected_rom_sha1 ==
                  "90164d1ac127ee5f9815ea4ae7de798c7b5fc629") ||
-        !require(options.screen_layout == NdsScreenLayout::Separate) ||
+        !require(options.screen_layout == NdsScreenLayout::TopOnly) ||
         !require(options.fullscreen == NdsFullscreenMode::Borderless) ||
         !require(options.startup_mode == NdsStartupMode::Automatic) ||
         !require(options.adaptive_screens == NDS_ADAPTIVE_TOP) ||
