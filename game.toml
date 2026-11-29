@@ -13,6 +13,7 @@ screen_layout = "top-only"
 supersampling = 1
 antialiasing = 0
 internal_resolution = 8
+texture_upscale = 4
 fps_limit = 60
 
 [system]
