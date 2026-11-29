@@ -156,9 +156,10 @@ type uiState struct {
 	dropHint    uintptr
 	font        uintptr
 
-	exePath string
-	root    string
-	gameDir string
+	exePath    string
+	root       string
+	supportDir string
+	gameDir    string
 	romPath string
 
 	building bool
@@ -233,14 +234,11 @@ func runGUI() {
 	}
 	state.exePath = exePath
 	diagnosticLog("executable: %s", exePath)
-	state.root, _ = findRepositoryRoot(filepath.Dir(exePath))
-	if state.root != "" {
-		state.gameDir = filepath.Join(state.root, "release", "game_data")
-	} else {
-		state.gameDir = filepath.Join(filepath.Dir(exePath), "game_data")
-	}
-
+	state.root, state.supportDir, err = findSourceAndSupport(filepath.Dir(exePath))
+	state.gameDir = filepath.Join(filepath.Dir(exePath), "game_data")
 	diagnosticLog("source root: %s", state.root)
+	diagnosticLog("support directory: %s", state.supportDir)
+	diagnosticLog("game data directory: %s", state.gameDir)
 	controls := initCommonControlsEx{Size: uint32(unsafe.Sizeof(initCommonControlsEx{})), ICC: iccProgress}
 	procInitCommonControlsEx.Call(uintptr(unsafe.Pointer(&controls)))
 	diagnosticLog("common controls initialized")
@@ -347,21 +345,28 @@ func createControls(s *uiState) {
 	if gameExe, _ := findGameInDirectory(s.gameDir); gameExe != "" {
 		setStatus(s, "Game data found — ready to play")
 		procEnableWindow.Call(s.playBtn, 1)
-		appendLog(s, "Existing native game data detected.")
+		appendLog(s, "Existing native game data detected in "+s.gameDir)
 	}
 	if s.root == "" {
 		if gameExe, _ := findGameInDirectory(s.gameDir); gameExe == "" {
-			setStatus(s, "Source checkout not found")
-			appendLog(s, "The source tree was not found beside this executable.")
-			appendLog(s, "Place this EXE in <repository>\\release\\ and keep the full source checkout and submodules.")
+			setStatus(s, "Build support package missing")
+			appendLog(s, "This folder has no Support\\source build environment.")
+			appendLog(s, "Extract the complete release ZIP, including the Support folder, beside this EXE.")
 		}
 		procEnableWindow.Call(s.buildBtn, 0)
 	} else {
 		appendLog(s, "Source checkout: "+s.root)
+		if s.supportDir != "" {
+			appendLog(s, "Bundled source and Windows toolchain support detected.")
+		} else {
+			appendLog(s, "Using source checkout and any locally installed MSYS2/Python tools.")
+		}
 		if gameExe, _ := findGameInDirectory(s.gameDir); gameExe == "" {
-			setStatus(s, "Ready — select your ROM to build")
-			appendLog(s, "First launch: select a clean USA A2DE revision 0 ROM and choose Build.")
-			appendLog(s, "Build prerequisites: MSYS2 UCRT64, CMake, Ninja, Python 3.11+ and ndspy.")
+			setStatus(s, "Ready — select your ROM and choose Build")
+			appendLog(s, "First launch: select your clean USA A2DE revision 0 ROM and choose Build.")
+			if s.supportDir == "" {
+				appendLog(s, "Local build prerequisites: MSYS2 UCRT64, CMake, Ninja, SDL3 and Python 3.11+ with ndspy.")
+			}
 		}
 	}
 }
@@ -472,13 +477,12 @@ func startBuild(s *uiState) {
 		return
 	}
 	s.romPath = path
-	root, err := findRepositoryRoot(filepath.Dir(s.exePath))
-	if err != nil {
-		guiMessage(s.window, "The full source checkout was not found.\n\nPlace this executable in the repository's release folder, with all submodules checked out.", "Source checkout missing", 0x10)
+	root := s.root
+	if root == "" {
+		guiMessage(s.window, "The build support files are missing. Extract the complete release ZIP, including Support\\source and Support\\msys64, beside this EXE.", "Build support missing", 0x10)
 		return
 	}
-	s.root = root
-	s.gameDir = filepath.Join(root, "release", "game_data")
+	s.gameDir = filepath.Join(filepath.Dir(s.exePath), "game_data")
 	if _, err := os.Stat(s.gameDir); err == nil {
 		guiMessage(s.window, "Game data already exists. Use Play, or remove release\\game_data before rebuilding.", "Build already exists", 0x30)
 		if gameExe, _ := findGameInDirectory(s.gameDir); gameExe != "" {
@@ -519,6 +523,7 @@ func buildInBackground(s *uiState, powershell, root, rom string) {
 		"-NoLaunch",
 	)
 	cmd.Dir = root
+	cmd.Env = builderEnvironment(os.Environ(), s.supportDir)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		s.events <- uiEvent{kind: "done", err: err}
