@@ -12,7 +12,7 @@ type buildLogEvent struct {
 }
 
 func parseBuildLogLine(line string) (buildLogEvent, bool) {
-	line = strings.TrimSpace(strings.TrimSuffix(line, "\\r"))
+	line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
 	if line == "" {
 		return buildLogEvent{}, false
 	}
