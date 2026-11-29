@@ -74,14 +74,21 @@ jobs:
         run: |
           cmake -S . -B build/ci-generator -G Ninja -DCMAKE_BUILD_TYPE=Release -DNSMB_BUILD_LAUNCHER=OFF
           cmake --build build/ci-generator --target nds_recompile --parallel 4
+      - name: Reconstruct FreeBIOS binary inputs from tracked embedding
+        shell: pwsh
+        run: |
+          $python = (Get-Command python.exe -ErrorAction Stop).Source
+          & $python ndsrecomp/tools/extract_freebios_images.py --source ndsrecomp/vendor/freebios/freebios_images.cpp --out build/freebios-inputs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Generate FreeBIOS static banks
         shell: msys2 {0}
         run: |
           RECOMPILER="$(find build/ci-generator -type f -iname 'nds_recompile.exe' -print -quit)"
           test -n "$RECOMPILER"
           mkdir -p ndsrecomp/generated
-          "$RECOMPILER" --config ndsrecomp/bios/freebios9.toml --bin ndsrecomp/third_party/freebios/drastic_bios_arm9.bin --out ndsrecomp/generated --bank freebios_arm9 --shards 1
-          "$RECOMPILER" --config ndsrecomp/bios/freebios7.toml --bin ndsrecomp/third_party/freebios/drastic_bios_arm7.bin --out ndsrecomp/generated --bank freebios_arm7 --shards 1
+          "$RECOMPILER" --config ndsrecomp/bios/freebios9.toml --bin build/freebios-inputs/drastic_bios_arm9.bin --out ndsrecomp/generated --bank freebios_arm9 --shards 1
+          "$RECOMPILER" --config ndsrecomp/bios/freebios7.toml --bin build/freebios-inputs/drastic_bios_arm7.bin --out ndsrecomp/generated --bank freebios_arm7 --shards 1
           test -f ndsrecomp/generated/freebios_arm9_dispatch.c
           test -f ndsrecomp/generated/freebios_arm7_dispatch.c
       - name: Configure FreeBIOS-only runner
