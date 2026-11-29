@@ -1848,7 +1848,7 @@ int main(int argc, char** argv) {
         if (!frontend_options.freebios) {
             std::fprintf(stderr,
                 "this executable contains only the embedded FreeBIOS path; "
-                "start it with --freebios\\n");
+                "start it with --freebios\n");
             return 2;
         }
         nds_register_dispatch(NDS_ARM9, g_dispatch_freebios_arm9,
