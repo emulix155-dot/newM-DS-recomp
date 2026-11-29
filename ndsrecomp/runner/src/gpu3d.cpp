@@ -506,7 +506,7 @@ bool nds_gpu3d_use_compute_renderer() {
             hires_height > static_cast<uint64_t>(max_texture_size)) {
             std::fprintf(stderr,
                 "[gpu3d] requested %ux raster (%llux%llu) exceeds device limits "
-                "(max SSBO=%lld bytes, max texture=%d); compute renderer unavailable\\n",
+                "(max SSBO=%lld bytes, max texture=%d); compute renderer unavailable\n",
                 static_cast<unsigned>(g_internal_scale),
                 static_cast<unsigned long long>(hires_width),
                 static_cast<unsigned long long>(hires_height),
@@ -515,7 +515,7 @@ bool nds_gpu3d_use_compute_renderer() {
         }
         std::fprintf(stderr,
             "[gpu3d] 8x preflight: tile-layer=%llu MiB, final-tile=%llu MiB, "
-            "max SSBO=%llu MiB\\n",
+            "max SSBO=%llu MiB\n",
             static_cast<unsigned long long>(tile_layer_bytes / (1024u * 1024u)),
             static_cast<unsigned long long>(final_tile_bytes / (1024u * 1024u)),
             static_cast<unsigned long long>(max_ssbo_bytes / (1024 * 1024)));
