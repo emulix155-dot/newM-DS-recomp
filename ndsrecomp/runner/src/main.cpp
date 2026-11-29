@@ -1822,7 +1822,23 @@ int main(int argc, char** argv) {
 
     // Full power-on init, reusable so the debug server can honour `reset`
     // (the bisector compares fresh-from-reset at each event count).
+    unsigned boot_invocation = 0;
     auto boot = [&]() {
+        ++boot_invocation;
+        std::fprintf(stderr,
+            "[boot] invocation=%u; ROM path=%s; buffered bytes=%zu\\n",
+            boot_invocation, rom_path.c_str(), rom.size());
+        // The frontend can request a second full reset after initial direct
+        // boot. Recover the immutable ROM image if a subsystem released the
+        // original read buffer, using the already-verified launch path.
+        if (rom.empty() && !rom_path.empty()) {
+            std::fprintf(stderr,
+                "[boot] ROM buffer empty on reset; reloading %s\\n",
+                rom_path.c_str());
+            rom = read_file(rom_path);
+            std::fprintf(stderr,
+                "[boot] ROM reload result: %zu bytes\\n", rom.size());
+        }
         // A debug reset may arrive after a threaded frame was started. Join
         // the worker before GPU3D::Reset clears its render buffers, then
         // restore the selected host policy once initialization is complete.
@@ -1997,7 +2013,10 @@ int main(int argc, char** argv) {
         if (frontend_options.boot_mode == NdsBootMode::Direct) {
             if (rom.empty()) {
                 std::fprintf(stderr,
-                             "refusing to boot: --boot direct requires --rom\n");
+                    "refusing to boot direct: ROM buffer is empty after reload; "
+                    "--rom path was \"%s\" (exists=%d)\n",
+                    rom_path.c_str(),
+                    !rom_path.empty() && std::filesystem::is_regular_file(rom_path));
                 std::exit(1);
             }
             const uint32_t arm9_rom_offset =
