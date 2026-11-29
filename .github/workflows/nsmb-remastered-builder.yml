@@ -202,6 +202,7 @@ jobs:
         with:
           name: NSMB-DS-Remastered-Complete-windows-x64
           path: release/**
+          include-hidden-files: true
           if-no-files-found: error
 
   windows-runner-compile:
