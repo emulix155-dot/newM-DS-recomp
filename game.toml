@@ -9,7 +9,7 @@ rom_size = 0x02000000
 sha1 = "a22713711b5cd58dfbafc9688dadea66c59888ce"
 
 [display]
-screen_layout = "separate"
+screen_layout = "top-only"
 supersampling = 1
 antialiasing = 0
 internal_resolution = 8
