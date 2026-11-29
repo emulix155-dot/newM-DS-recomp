@@ -1,0 +1,43 @@
+name: NSMB DS Remastered Windows builder
+
+on:
+  push:
+    branches: [remastered]
+    paths:
+      - "tools/nsmb-builder/**"
+      - ".github/workflows/nsmb-remastered-builder.yml"
+  pull_request:
+    branches: [remastered]
+    paths:
+      - "tools/nsmb-builder/**"
+      - ".github/workflows/nsmb-remastered-builder.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-builder:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+      - name: Test builder
+        working-directory: tools/nsmb-builder
+        run: |
+          go test ./...
+          go vet ./...
+      - name: Build Windows x64 executable
+        working-directory: tools/nsmb-builder
+        run: |
+          go build -trimpath -ldflags="-s -w -X main.appVersion=0.2.0-alpha" -o "$env:GITHUB_WORKSPACE/NSMB-DS-Remastered-Builder.exe" .
+      - name: Upload builder
+        uses: actions/upload-artifact@v4
+        with:
+          name: NSMB-DS-Remastered-Builder-windows-x64
+          path: NSMB-DS-Remastered-Builder.exe
+          if-no-files-found: error
