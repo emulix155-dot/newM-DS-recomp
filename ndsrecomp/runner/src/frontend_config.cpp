@@ -33,6 +33,11 @@ bool nds_parse_screen_layout(const std::string& value,
         *out = NdsScreenLayout::Separate;
         return true;
     }
+    if (normalized == "top-only" || normalized == "top_only" ||
+        normalized == "single-screen" || normalized == "single_screen") {
+        *out = NdsScreenLayout::TopOnly;
+        return true;
+    }
     return false;
 }
 
@@ -413,7 +418,11 @@ bool nds_parse_local_wireless_base_port(const std::string& value,
 }
 
 const char* nds_screen_layout_name(NdsScreenLayout value) {
-    return value == NdsScreenLayout::Separate ? "separate" : "stacked";
+    switch (value) {
+        case NdsScreenLayout::Separate: return "separate";
+        case NdsScreenLayout::TopOnly: return "top-only";
+        default: return "stacked";
+    }
 }
 
 const char* nds_frame_interpolation_name(NdsFrameInterpolation value) {
@@ -545,7 +554,7 @@ bool nds_load_frontend_config(const std::string& path,
                                          &options->screen_layout)) {
                 if (error) {
                     *error =
-                        "display.screen_layout must be stacked or separate";
+                        "display.screen_layout must be stacked, separate, or top-only";
                 }
                 return false;
             }
