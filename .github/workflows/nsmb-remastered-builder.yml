@@ -103,6 +103,9 @@ jobs:
             (Join-Path $source "CMakeLists.txt"),
             (Join-Path $source "tools\build_windows.ps1"),
             (Join-Path $source "ndsrecomp\external\arm-recomp-core\cmake\ArmRecompCore.cmake"),
+            (Join-Path $source "ndsrecomp\runner\vendor\melonds\GPU3D.cpp"),
+            (Join-Path $source "ndsrecomp\vendor\freebios\freebios_images.cpp"),
+            (Join-Path $source "third_party\recomp-ui\recomp_ui.cmake"),
             (Join-Path $msysDestination "ucrt64\bin\g++.exe"),
             (Join-Path $msysDestination "ucrt64\bin\cmake.exe"),
             (Join-Path $msysDestination "ucrt64\bin\ninja.exe"),
@@ -152,7 +155,39 @@ jobs:
               if (Test-Path $startupLog) { Get-Content $startupLog }
               throw "Expected builder window '$expectedTitle' but got '$($process.MainWindowTitle)'."
             }
-            Write-Host "Builder window startup OK. PID=$($process.Id); HWND=$($process.MainWindowHandle); title=$($process.MainWindowTitle)"
+            Add-Type -TypeDefinition @"
+          using System;
+          using System.Text;
+          using System.Runtime.InteropServices;
+          public static class NSMBWindowProbe {
+            public delegate bool EnumChildProc(IntPtr hwnd, IntPtr lParam);
+            [DllImport("user32.dll")]
+            public static extern bool EnumChildWindows(IntPtr parent, EnumChildProc callback, IntPtr lParam);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+            public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int maxCount);
+            [DllImport("user32.dll")]
+            public static extern bool IsWindowEnabled(IntPtr hwnd);
+          }
+          "@
+            $childWindows = [System.Collections.Generic.List[IntPtr]]::new()
+            $callback = [NSMBWindowProbe+EnumChildProc]{
+              param([IntPtr]$child, [IntPtr]$unused)
+              [void]$childWindows.Add($child)
+              return $true
+            }
+            [NSMBWindowProbe]::EnumChildWindows($process.MainWindowHandle, $callback, [IntPtr]::Zero) | Out-Null
+            $buildEnabled = $false
+            foreach ($child in $childWindows) {
+              $caption = [System.Text.StringBuilder]::new(128)
+              [void][NSMBWindowProbe]::GetWindowText($child, $caption, $caption.Capacity)
+              if ($caption.ToString() -eq "Build") {
+                $buildEnabled = [NSMBWindowProbe]::IsWindowEnabled($child)
+              }
+            }
+            if (-not $buildEnabled) {
+              throw "Builder window opened, but the Build button is disabled. The Support package is not being recognized."
+            }
+            Write-Host "Builder window and enabled Build button OK. PID=$($process.Id); HWND=$($process.MainWindowHandle); title=$($process.MainWindowTitle)"
           }
           finally {
             if (-not $process.HasExited) {
