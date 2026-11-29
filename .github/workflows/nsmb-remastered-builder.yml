@@ -62,14 +62,20 @@ jobs:
         shell: pwsh
         run: |
           $exe = Join-Path $env:GITHUB_WORKSPACE "release/NSMB-DS-Remastered.exe"
-          $process = Start-Process -FilePath $exe -PassThru
+          $stdout = Join-Path $env:RUNNER_TEMP "nsmb-gui-stdout.txt"
+          $stderr = Join-Path $env:RUNNER_TEMP "nsmb-gui-stderr.txt"
+          $process = Start-Process -FilePath $exe -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           try {
             Start-Sleep -Seconds 3
             $process.Refresh()
             if ($process.HasExited) {
+              if (Test-Path $stdout) { Get-Content $stdout }
+              if (Test-Path $stderr) { Get-Content $stderr }
               throw "GUI executable exited during startup with code $($process.ExitCode)."
             }
             if ($process.MainWindowHandle -eq 0) {
+              if (Test-Path $stdout) { Get-Content $stdout }
+              if (Test-Path $stderr) { Get-Content $stderr }
               throw "GUI executable is still running but did not expose a top-level window."
             }
             Write-Host "GUI startup OK. PID=$($process.Id); HWND=$($process.MainWindowHandle)"
@@ -78,6 +84,8 @@ jobs:
             if (-not $process.HasExited) {
               Stop-Process -Id $process.Id -Force
             }
+            if (Test-Path $stdout) { Get-Content $stdout }
+            if (Test-Path $stderr) { Get-Content $stderr }
           }
       - name: Upload unified executable
         uses: actions/upload-artifact@v4
