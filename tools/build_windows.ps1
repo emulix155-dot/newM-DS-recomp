@@ -9,9 +9,11 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 function Step([string]$Message) { Write-Host ""; Write-Host "==> $Message" -ForegroundColor Cyan }
-function Run([string]$Exe, [string[]]$Args) {
-    Write-Host ("[{0}] {1}" -f (Split-Path -Leaf $Exe), ($Args -join " ")) -ForegroundColor DarkGray
-    & $Exe @Args
+function Run([string]$Exe, [string[]]$CommandArgs) {
+    # Do not name this parameter $Args: PowerShell reserves $args as an
+    # automatic variable, which can shadow the parameter and drop arguments.
+    Write-Host ("[{0}] {1}" -f (Split-Path -Leaf $Exe), ($CommandArgs -join " ")) -ForegroundColor DarkGray
+    & $Exe @CommandArgs
     if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE): $Exe" }
 }
 function Need([string]$Name) {
