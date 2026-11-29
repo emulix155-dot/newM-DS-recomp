@@ -185,3 +185,34 @@ func TestBuilderEnvironmentActivatesBundledTools(t *testing.T) {
 		t.Fatalf("environment should replace duplicate PATH and add two variables, got %d entries: %#v", len(env), env)
 	}
 }
+
+func TestValidateBundledSupport(t *testing.T) {
+	support := filepath.Join(t.TempDir(), "Support")
+	required := []string{
+		"source/CMakeLists.txt",
+		"source/tools/build_windows.ps1",
+		"msys64/ucrt64/bin/g++.exe",
+		"msys64/ucrt64/bin/cmake.exe",
+		"msys64/ucrt64/bin/ninja.exe",
+		"msys64/ucrt64/bin/SDL3.dll",
+		"python/python.exe",
+	}
+	for _, rel := range required {
+		path := filepath.Join(support, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("test"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := validateBundledSupport(support); err != nil {
+		t.Fatalf("valid support package rejected: %v", err)
+	}
+	if err := os.Remove(filepath.Join(support, "msys64", "ucrt64", "bin", "SDL3.dll")); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateBundledSupport(support); err == nil {
+		t.Fatal("incomplete support package was accepted")
+	}
+}
