@@ -206,8 +206,10 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
     wchar_t old_path[32768]{};
     GetEnvironmentVariableW(L"PATH", old_path,
                             static_cast<DWORD>(std::size(old_path)));
+    // Resolve the copied UCRT64 runtime DLLs from the game directory first.
+    // Do not hard-code a developer's C:\\msys64\\mingw64 installation.
     const std::wstring path =
-        L"C:\\msys64\\mingw64\\bin;" + std::wstring(old_path);
+        game_dir.wstring() + L";" + std::wstring(old_path);
     SetEnvironmentVariableW(L"PATH", path.c_str());
     static constexpr const wchar_t* kRendererPolicies[] = {
         L"auto", L"soft", L"compute",
