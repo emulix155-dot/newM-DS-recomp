@@ -2209,7 +2209,7 @@ int nds_run_interactive_frontend(const NdsFrontendOptions& options) {
                 // converts absolute mouse positions into logical DS-space.
                 injected.button.x =
                     (bottom_content_left + 127) * kWindowScale;
-                injected.button.y = (presentation.separate
+                injected.button.y = ((presentation.separate || presentation.top_only)
                     ? 180 : 192 + 180) * kWindowScale;
                 selftest_event_error |= !sdl_push_event(injected);
                 selftest_touch_down = true;
@@ -3147,7 +3147,8 @@ int nds_run_interactive_frontend(const NdsFrontendOptions& options) {
         (selftest_event_error || !selftest_key_up || !selftest_touch_up ||
          host_key_presses != 1 || host_touch_presses != 1 ||
          last_touch_event_x != bottom_content_left + 127 ||
-         last_touch_event_y != (presentation.separate ? 180 : 372) ||
+         last_touch_event_y != ((presentation.separate || presentation.top_only)
+             ? 180 : 372) ||
          top_hash != 0xa0f41b93e4eefa55ull ||
          bottom_hash != 0x6c43b370e9cda730ull);
     const bool relative_mouse_selftest_failed = selftest_relative_mouse &&
