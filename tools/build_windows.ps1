@@ -131,7 +131,7 @@ Write-Host "Staged verified ROM on local disk: $rom" -ForegroundColor Green
 Push-Location $root
 try {
     Step "Configure NSMB ARM9/ARM7 recompilation"
-    Run $cmake @("-S", $root, "-B", $generatorBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DPython3_EXECUTABLE=$python", "-DNSMB_ROM=$rom", "-DNSMB_COALESCE_FALLTHROUGHS=OFF", "-DNSMB_BUILD_LAUNCHER=OFF")
+    Run $cmake @("-S", $root, "-B", $generatorBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DPython3_EXECUTABLE=$python", "-DNSMB_PYTHON=$python", "-DNSMB_ROM=$rom", "-DNSMB_COALESCE_FALLTHROUGHS=OFF", "-DNSMB_BUILD_LAUNCHER=OFF")
     Step "Extract ROM and generate static C banks"
     Run $cmake @("--build", $generatorBuild, "--target", "nsmb_generate_banks", "--parallel", $parallel)
     if (-not (Test-Path (Join-Path $banks "nsmb_arm9_dispatch.c"))) { throw "The ARM9 static dispatch table was not generated." }
@@ -168,7 +168,7 @@ try {
     Run $ctest @("--test-dir", $runnerBuild, "-R", "^frontend_config_test$", "--output-on-failure")
 
     Step "Build Windows launcher"
-    Run $cmake @("-S", $root, "-B", $launcherBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DPython3_EXECUTABLE=$python", "-DNSMB_ROM=$rom", "-DNSMB_COALESCE_FALLTHROUGHS=OFF", "-DNSMB_BUILD_LAUNCHER=ON")
+    Run $cmake @("-S", $root, "-B", $launcherBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DPython3_EXECUTABLE=$python", "-DNSMB_PYTHON=$python", "-DNSMB_ROM=$rom", "-DNSMB_COALESCE_FALLTHROUGHS=OFF", "-DNSMB_BUILD_LAUNCHER=ON")
     Run $cmake @("--build", $launcherBuild, "--target", "nsmb_launcher", "--parallel", $parallel)
 
     Step "Stage local game folder"
