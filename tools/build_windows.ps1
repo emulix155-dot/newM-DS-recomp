@@ -168,7 +168,7 @@ try {
     Run $ctest @("--test-dir", $runnerBuild, "-R", "^frontend_config_test$", "--output-on-failure")
 
     Step "Build Windows launcher"
-    Run $cmake @("-S", $root, "-B", $launcherBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DNSMB_ROM=$rom", "-DNSMB_COALESCE_FALLTHROUGHS=OFF", "-DNSMB_BUILD_LAUNCHER=ON")
+    Run $cmake @("-S", $root, "-B", $launcherBuild, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_PREFIX_PATH=$env:CMAKE_PREFIX_PATH", "-DPython3_EXECUTABLE=$python", "-DNSMB_ROM=$rom", "-DNSMB_COALESCE_FALLTHROUGHS=OFF", "-DNSMB_BUILD_LAUNCHER=ON")
     Run $cmake @("--build", $launcherBuild, "--target", "nsmb_launcher", "--parallel", $parallel)
 
     Step "Stage local game folder"
