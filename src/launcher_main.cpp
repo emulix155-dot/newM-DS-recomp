@@ -227,23 +227,100 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
     SetEnvironmentVariableW(
         L"NDS_3D_RENDERER", kRendererPolicies[renderer_index]);
 
+    // The launcher is a GUI-subsystem process, so runner stderr was previously
+    // discarded by CREATE_NO_WINDOW. Capture it beside the game files and wait
+    // for the runner's exit code; otherwise a fast startup failure looks like a
+    // blank window that simply disappears.
+    const fs::path runtime_log = game_dir / "NSMB-DS-Remastered-runtime.log";
+    SECURITY_ATTRIBUTES security{};
+    security.nLength = sizeof(security);
+    security.bInheritHandle = TRUE;
+    HANDLE log_handle = CreateFileW(
+        runtime_log.wstring().c_str(), FILE_APPEND_DATA,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, &security, CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (log_handle == INVALID_HANDLE_VALUE) {
+        MessageBoxW(nullptr,
+            L"Could not create NSMB-DS-Remastered-runtime.log in the game folder. "
+            L"Check that the folder is writable.",
+            L"New Super Mario Bros DS Decomp", MB_OK | MB_ICONERROR);
+        SetEnvironmentVariableW(
+            L"NDS_3D_RENDERER",
+            old_renderer_size != 0 ? old_renderer.c_str() : nullptr);
+        return false;
+    }
+
+    const std::string log_header =
+        "NSMB DS Remastered runner log\\r\\n" +
+        std::string("Game directory: ") + game_dir.string() + "\\r\\n" +
+        std::string("ROM: ") + rom_path + "\\r\\n";
+    DWORD written = 0;
+    WriteFile(log_handle, log_header.data(),
+              static_cast<DWORD>(log_header.size()), &written, nullptr);
+    FlushFileBuffers(log_handle);
+
+    HANDLE null_input = CreateFileW(
+        L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        &security, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = null_input != INVALID_HANDLE_VALUE
+        ? null_input : GetStdHandle(STD_INPUT_HANDLE);
+    startup.hStdOutput = log_handle;
+    startup.hStdError = log_handle;
     PROCESS_INFORMATION process{};
     const BOOL ok = CreateProcessW(
-        runner.wstring().c_str(), command.data(), nullptr, nullptr, FALSE,
+        runner.wstring().c_str(), command.data(), nullptr, nullptr, TRUE,
         CREATE_NO_WINDOW, nullptr, game_dir.wstring().c_str(),
         &startup, &process);
     SetEnvironmentVariableW(
         L"NDS_3D_RENDERER",
         old_renderer_size != 0 ? old_renderer.c_str() : nullptr);
+    if (null_input != INVALID_HANDLE_VALUE) CloseHandle(null_input);
     if (!ok) {
-        std::fprintf(stderr, "CreateProcessW failed: %lu\n",
-                     static_cast<unsigned long>(GetLastError()));
+        const DWORD error = GetLastError();
+        const std::string message =
+            "CreateProcessW failed with Windows error " +
+            std::to_string(static_cast<unsigned long>(error)) + "\\r\\n";
+        WriteFile(log_handle, message.data(),
+                  static_cast<DWORD>(message.size()), &written, nullptr);
+        FlushFileBuffers(log_handle);
+        CloseHandle(log_handle);
+        MessageBoxW(nullptr,
+            (L"The native runner could not be started. Details: " +
+             runtime_log.wstring()).c_str(),
+            L"New Super Mario Bros DS Decomp", MB_OK | MB_ICONERROR);
         return false;
     }
+
     CloseHandle(process.hThread);
+    const DWORD wait_result = WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD exit_code = static_cast<DWORD>(-1);
+    if (wait_result == WAIT_OBJECT_0)
+        GetExitCodeProcess(process.hProcess, &exit_code);
     CloseHandle(process.hProcess);
+
+    const std::string exit_message =
+        "Runner wait result: " + std::to_string(wait_result) +
+        ", exit code: " + std::to_string(exit_code) + "\\r\\n";
+    WriteFile(log_handle, exit_message.data(),
+              static_cast<DWORD>(exit_message.size()), &written, nullptr);
+    FlushFileBuffers(log_handle);
+    CloseHandle(log_handle);
+
+    if (wait_result != WAIT_OBJECT_0 || exit_code != 0) {
+        const std::wstring message =
+            L"The native runner stopped with exit code " +
+            std::to_wstring(exit_code) +
+            L".\\n\\nOpen this diagnostic file for the exact error:\\n" +
+            runtime_log.wstring();
+        MessageBoxW(nullptr, message.c_str(),
+                    L"New Super Mario Bros DS Decomp",
+                    MB_OK | MB_ICONERROR);
+        return false;
+    }
     return true;
 }
 
