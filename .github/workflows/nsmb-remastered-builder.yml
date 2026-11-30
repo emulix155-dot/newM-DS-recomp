@@ -9,6 +9,7 @@ on:
       - "third_party/recomp-ui/**"
       - "tools/build_windows.ps1"
       - "ndsrecomp/**"
+      - "assets/**"
       - "CMakeLists.txt"
       - "game.toml"
       - ".github/workflows/nsmb-remastered-builder.yml"
@@ -98,6 +99,14 @@ jobs:
             throw "Both generator and launcher CMake configurations must explicitly override the cached NSMB_PYTHON value."
           }
           Write-Host "NSMB_PYTHON cache override verified for generator and launcher."
+
+          $launcherSource = Get-Content -Raw "$PWD/src/launcher_main.cpp"
+          if ($launcherSource -notmatch 'settings\.internal_resolution\s*=\s*8' -or
+              $launcherSource -notmatch 'settings\.renderer\s*=\s*2' -or
+              $launcherSource -notmatch '--texture-upscale 4') {
+            throw "NSMB launcher must default to 8x internal raster, OpenGL 4.3 and 4x texture upscale."
+          }
+          Write-Host "NSMB 8x/OpenGL 4.3/texture-upscale defaults verified."
 
           # GNU objdump indents DLL import rows. Verify the real parser accepts
           # both indented and unindented rows, including the previously missed
