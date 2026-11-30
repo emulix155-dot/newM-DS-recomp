@@ -195,6 +195,7 @@ bool launch_runner(const fs::path& game_dir, const std::string& rom_path,
         (adaptive ? L"top" : L"none") +
         L" --supersampling " + std::to_wstring(supersampling) +
         L" --internal-resolution " + std::to_wstring(internal_resolution) +
+        L" --texture-upscale 4" +
         L" --antialiasing " + std::to_wstring(antialiasing) +
         L" --startup-mode automatic";
     if (lock_60fps)
@@ -341,7 +342,7 @@ int main(int argc, char** argv) {
     settings.internal_resolution = 8;
     settings.antialiasing = 0;
     settings.display_layout = 4;
-    settings.renderer = 0;
+    settings.renderer = 2;  // OpenGL 4.3 compute is required for the 8x internal raster.
 
     static const char* const sha1[] = { kKnownSha1 };
     static const char* const display_layouts[] = {
