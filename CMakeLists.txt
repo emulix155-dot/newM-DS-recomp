@@ -160,6 +160,6 @@ if(NSMB_BUILD_LAUNCHER AND (WIN32 OR MINGW OR MSYS))
     include("${NSMB_RECOMP_UI_ROOT}/recomp_ui.cmake")
     recomp_target_launcher_ui(nsmb_launcher
         CONSOLE nds
-        BOXART "${CMAKE_CURRENT_SOURCE_DIR}/assets/boxart_nsmb_us.png"
-        BOXART_NAME "boxart.png")
+        BOXART "${CMAKE_CURRENT_SOURCE_DIR}/assets/boxart_nsmb_us.tga"
+        BOXART_NAME "boxart.tga")
 endif()
