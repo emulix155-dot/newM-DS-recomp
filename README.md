@@ -24,6 +24,23 @@ Experimental static recompilation project for New Super Mario Bros. DS (Nintendo
 * `src/launcher_main.cpp`: recomp-ui graphical frontend with display options and a 60 FPS limit.
 * `tools/prepare_nsmb.py`: Python pipeline for ROM extraction and configuration file generation.
 
+## Graphics defaults and current scope
+
+The NSMB launcher exposes **Settings → DISPLAY → Internal resolution** with
+1x, 2x, 4x, and 8x choices. The Windows launcher defaults to **8x internal
+3D raster resolution** and the **OpenGL 4.3 compute renderer**; 8x requires
+that renderer. The runner also receives **4x texture upscale** by default.
+This is a renderer-level 3D raster multiplier and texture-cache upscale, not a
+promise that every 2D layer or the full display surface is rendered at 8x.
+
+The current build recompiles the original DS A2DE ROM. It does **not** yet
+replace the DS character models or textures with assets from New Super Mario
+Bros. Wii. Wii asset conversion/retargeting remains a separate future task.
+
+The launcher uses the checked-in North American NSMB DS cover at
+`assets/boxart_nsmb_us.tga`; the staged runtime path is
+`assets/img/boxart.tga`.
+
 ## Build Requirements
 
 * **Toolchain:** MSYS2 MinGW64 (`C:\msys64\mingw64\bin\gcc.exe`, `g++.exe`, `ninja.exe`, `cmake.exe`).
