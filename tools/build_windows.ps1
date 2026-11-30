@@ -99,27 +99,21 @@ $item = Get-Item -LiteralPath $rom
 if ($item.Length -ne 33554432) { throw "ROM size must be exactly 33,554,432 bytes." }
 
 Step "Resolve correct NSMB DS box art"
-$boxartPath = Join-Path $root "assets\boxart_nsmb_us.png"
-if (-not (Test-Path -LiteralPath $boxartPath) -or (Get-Item -LiteralPath $boxartPath).Length -lt 50000) {
-    $boxartUrl = "https://images.launchbox-app.com/a08e82a1-34b7-455e-bdb5-277a28a05cfc.png"
-    $boxartTemp = "$boxartPath.download"
-    Write-BuildLog "Downloading the North American New Super Mario Bros. DS front cover."
-    Invoke-WebRequest -Uri $boxartUrl -OutFile $boxartTemp -UseBasicParsing
-    $downloaded = Get-Item -LiteralPath $boxartTemp
-    if ($downloaded.Length -lt 50000) {
-        Remove-Item -LiteralPath $boxartTemp -Force -ErrorAction SilentlyContinue
-        throw "Downloaded NSMB DS box art is unexpectedly small."
-    }
-    $signature = [IO.File]::ReadAllBytes($boxartTemp)
-    if ($signature.Length -lt 8 -or
-        $signature[0] -ne 0x89 -or $signature[1] -ne 0x50 -or
-        $signature[2] -ne 0x4E -or $signature[3] -ne 0x47) {
-        Remove-Item -LiteralPath $boxartTemp -Force -ErrorAction SilentlyContinue
-        throw "Downloaded NSMB DS box art is not a valid PNG file."
-    }
-    Move-Item -LiteralPath $boxartTemp -Destination $boxartPath -Force
+$boxartPath = Join-Path $root "assets\\boxart_nsmb_us.tga"
+if (-not (Test-Path -LiteralPath $boxartPath)) {
+    throw "The checked-in New Super Mario Bros. USA box art is missing: $boxartPath"
 }
-Write-BuildLog ("NSMB box art ready: {0} bytes" -f (Get-Item -LiteralPath $boxartPath).Length)
+$boxartItem = Get-Item -LiteralPath $boxartPath
+if ($boxartItem.Length -lt 50000) {
+    throw "The checked-in NSMB DS box art is unexpectedly small: $($boxartItem.Length) bytes"
+}
+$boxartHeader = [IO.File]::ReadAllBytes($boxartPath)
+if ($boxartHeader.Length -lt 18 -or
+    ($boxartHeader[2] -ne 2 -and $boxartHeader[2] -ne 10) -or
+    ($boxartHeader[16] -ne 24 -and $boxartHeader[16] -ne 32)) {
+    throw "The checked-in NSMB DS box art is not a valid 24/32-bit TGA file."
+}
+Write-BuildLog ("Using checked-in NSMB USA cover art: {0} bytes" -f $boxartItem.Length)
 
 Step "Verify exact USA A2DE revision 0 ROM"
 $sha1 = (Get-FileHash -LiteralPath $rom -Algorithm SHA1).Hash.ToLowerInvariant()
